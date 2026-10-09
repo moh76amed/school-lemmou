@@ -5,6 +5,7 @@ import { EditSubjectForm } from './EditSubjectForm'
 import { AddClassForm } from './AddClassForm'
 import { AddTeacherForm } from './AddTeacherForm'
 import { EditTeacherForm } from './EditTeacherForm'
+import { SubjectHoursTab } from './SubjectHoursTab'
 
 type School = {
   id: string
@@ -21,7 +22,7 @@ type Subject = {
   school_id: string | null
 }
 
-type Tab = 'subjects' | 'classes' | 'teachers' | 'settings'
+type Tab = 'subjects' | 'classes' | 'teachers' | 'hours' | 'settings'
 
 export function SchoolDataPage() {
   const [schools, setSchools] = useState<School[]>([])
@@ -108,6 +109,12 @@ export function SchoolDataPage() {
             >
               👨‍🏫 الأساتذة
             </button>
+                        <button
+              onClick={() => setActiveTab('hours')}
+              style={activeTab === 'hours' ? { ...tabStyle, ...tabActiveStyle } : tabStyle}
+            >
+              ⏱️ الحجم الساعي
+            </button>
             <button
               onClick={() => setActiveTab('settings')}
               style={activeTab === 'settings' ? { ...tabStyle, ...tabActiveStyle } : tabStyle}
@@ -129,6 +136,12 @@ export function SchoolDataPage() {
             )}
             {activeTab === 'teachers' && (
               <TeachersTab schoolId={selectedSchoolId} />
+            )}
+                                   {activeTab === 'hours' && selectedSchool && (
+              <SubjectHoursTab 
+                schoolId={selectedSchoolId} 
+                schoolType={selectedSchool.school_type} 
+              />
             )}
             {activeTab === 'settings' && <PlaceholderTab label="الإعدادات" />}
           </div>
