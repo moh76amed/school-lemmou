@@ -1,0 +1,359 @@
+import { useEffect, useState } from 'react'
+import { supabase } from '../lib/supabase'
+
+type School = {
+  id: string
+  name: string
+  school_type: string
+}
+
+type Subject = {
+  id: number
+  name: string
+  code: string | null
+  color: string | null
+  stage: string | null
+  school_id: string | null
+}
+
+type Tab = 'subjects' | 'classes' | 'teachers' | 'settings'
+
+export function SchoolDataPage() {
+  const [schools, setSchools] = useState<School[]>([])
+  const [selectedSchoolId, setSelectedSchoolId] = useState<string>('')
+  const [activeTab, setActiveTab] = useState<Tab>('subjects')
+
+  // تحميل المؤسسات
+  useEffect(() => {
+    supabase
+      .from('schools')
+      .select('id, name, school_type')
+      .order('name')
+      .then(({ data }) => {
+        setSchools(data || [])
+        if (data && data.length > 0) setSelectedSchoolId(data[0].id)
+      })
+  }, [])
+
+  const selectedSchool = schools.find(s => s.id === selectedSchoolId)
+
+  return (
+    <div>
+      {/* الرأس */}
+      <div style={{ marginBottom: 20 }}>
+        <h1 style={titleStyle}>🏫 إدارة بيانات المؤسسة</h1>
+        <p style={subtitleStyle}>
+          اختر مؤسسة ثم ابدأ بإدارة بياناتها
+        </p>
+      </div>
+
+      {/* اختيار المؤسسة */}
+      <div style={schoolSelectorStyle}>
+        <label style={{ fontWeight: 'bold', fontSize: 14 }}>
+          المؤسسة:
+          <select
+            value={selectedSchoolId}
+            onChange={(e) => setSelectedSchoolId(e.target.value)}
+            style={selectStyle}
+          >
+            {schools.length === 0 && (
+              <option value="">— لا توجد مؤسسات —</option>
+            )}
+            {schools.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {selectedSchool && (
+          <div style={schoolBadgeStyle}>
+            {getTypeLabel(selectedSchool.school_type)}
+          </div>
+        )}
+      </div>
+
+      {/* رسالة إذا لا توجد مؤسسات */}
+      {schools.length === 0 && (
+        <div style={emptyStyle}>
+          <p>لا توجد مؤسسات بعد. اذهب إلى <strong>🏫 المؤسسات</strong> وأضف واحدة أولًا.</p>
+        </div>
+      )}
+
+      {/* التبويبات */}
+      {selectedSchoolId && (
+        <>
+          <div style={tabsStyle}>
+            <button
+              onClick={() => setActiveTab('subjects')}
+              style={activeTab === 'subjects' ? { ...tabStyle, ...tabActiveStyle } : tabStyle}
+            >
+              📚 المواد
+            </button>
+            <button
+              onClick={() => setActiveTab('classes')}
+              style={activeTab === 'classes' ? { ...tabStyle, ...tabActiveStyle } : tabStyle}
+            >
+              🎓 الأقسام
+            </button>
+            <button
+              onClick={() => setActiveTab('teachers')}
+              style={activeTab === 'teachers' ? { ...tabStyle, ...tabActiveStyle } : tabStyle}
+            >
+              👨‍🏫 الأساتذة
+            </button>
+            <button
+              onClick={() => setActiveTab('settings')}
+              style={activeTab === 'settings' ? { ...tabStyle, ...tabActiveStyle } : tabStyle}
+            >
+              ⚙️ الإعدادات
+            </button>
+          </div>
+
+          {/* محتوى التبويبة */}
+          <div style={tabContentStyle}>
+            {activeTab === 'subjects' && <SubjectsTab schoolId={selectedSchoolId} />}
+            {activeTab === 'classes'  && <PlaceholderTab label="الأقسام" />}
+            {activeTab === 'teachers' && <PlaceholderTab label="الأساتذة" />}
+            {activeTab === 'settings' && <PlaceholderTab label="الإعدادات" />}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+// ============================================================
+// تبويبة المواد (Subjects)
+// ============================================================
+function SubjectsTab({ schoolId }: { schoolId: string }) {
+  const [subjects, setSubjects] = useState<Subject[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  async function loadSubjects() {
+    setLoading(true)
+    setError('')
+    const { data, error: err } = await supabase
+      .from('subjects')
+      .select('*')
+      .eq('school_id', schoolId)
+      .order('id')
+
+    setLoading(false)
+    if (err) {
+      setError(err.message)
+      return
+    }
+    setSubjects(data || [])
+  }
+
+  useEffect(() => {
+    loadSubjects()
+  }, [schoolId])
+
+  if (loading) return <p style={{ color: '#64748b' }}>جاري التحميل...</p>
+  if (error) return <div style={errorStyle}>{error}</div>
+
+  if (subjects.length === 0) {
+    return (
+      <div style={emptyTabStyle}>
+        <div style={{ fontSize: 50, marginBottom: 10 }}>📚</div>
+        <h3 style={{ margin: 0, color: '#1e293b' }}>لا توجد مواد بعد</h3>
+        <p style={{ color: '#64748b', marginTop: 8 }}>
+          ابدأ بإضافة أول مادة لهذه المؤسسة
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div>
+      <div style={{ marginBottom: 15, color: '#64748b', fontSize: 14 }}>
+        عدد المواد: <strong>{subjects.length}</strong>
+      </div>
+
+      <table style={tableStyle}>
+        <thead>
+          <tr>
+            <th style={thStyle}>#</th>
+            <th style={thStyle}>اللون</th>
+            <th style={thStyle}>الاسم</th>
+            <th style={thStyle}>الرمز</th>
+            <th style={thStyle}>الطور</th>
+          </tr>
+        </thead>
+        <tbody>
+          {subjects.map((s, i) => (
+            <tr key={s.id}>
+              <td style={tdStyle}>{i + 1}</td>
+              <td style={tdStyle}>
+                <div style={{
+                  width: 24, height: 24,
+                  background: s.color || '#ccc',
+                  borderRadius: 4,
+                  border: '1px solid #999'
+                }} />
+              </td>
+              <td style={tdStyle}>{s.name}</td>
+              <td style={tdStyle}>{s.code || '—'}</td>
+              <td style={tdStyle}>{s.stage || '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+// ============================================================
+// تبويبة مؤقتة (للأقسام، الأساتذة، الإعدادات)
+// ============================================================
+function PlaceholderTab({ label }: { label: string }) {
+  return (
+    <div style={emptyTabStyle}>
+      <div style={{ fontSize: 50, marginBottom: 10 }}>🚧</div>
+      <h3 style={{ margin: 0, color: '#1e293b' }}>صفحة {label}</h3>
+      <p style={{ color: '#64748b', marginTop: 8 }}>
+        قيد البناء — ستُبنى في الخطوات القادمة
+      </p>
+    </div>
+  )
+}
+
+// ============================================================
+// مساعدات
+// ============================================================
+function getTypeLabel(type: string): string {
+  switch (type) {
+    case 'primary':   return '📚 ابتدائي'
+    case 'middle':    return '🎓 متوسط'
+    case 'secondary': return '🏛️ ثانوي'
+    default:          return type
+  }
+}
+
+// ============================================================
+// الأنماط
+// ============================================================
+const titleStyle: React.CSSProperties = {
+  fontSize: 28,
+  margin: 0,
+  color: '#1e293b',
+}
+
+const subtitleStyle: React.CSSProperties = {
+  color: '#64748b',
+  margin: '6px 0 0',
+  fontSize: 14,
+}
+
+const schoolSelectorStyle: React.CSSProperties = {
+  background: 'white',
+  padding: 20,
+  borderRadius: 8,
+  border: '1px solid #e2e8f0',
+  marginBottom: 20,
+  display: 'flex',
+  alignItems: 'center',
+  gap: 15,
+  flexWrap: 'wrap',
+}
+
+const selectStyle: React.CSSProperties = {
+  marginRight: 10,
+  padding: 8,
+  fontSize: 15,
+  border: '1px solid #cbd5e1',
+  borderRadius: 6,
+  fontFamily: 'inherit',
+  minWidth: 250,
+}
+
+const schoolBadgeStyle: React.CSSProperties = {
+  background: '#dbeafe',
+  color: '#1e40af',
+  padding: '4px 12px',
+  borderRadius: 12,
+  fontSize: 13,
+  fontWeight: 'bold',
+}
+
+const tabsStyle: React.CSSProperties = {
+  display: 'flex',
+  gap: 4,
+  borderBottom: '2px solid #e2e8f0',
+  marginBottom: 0,
+}
+
+const tabStyle: React.CSSProperties = {
+  background: 'transparent',
+  border: 'none',
+  padding: '12px 20px',
+  cursor: 'pointer',
+  fontSize: 15,
+  fontFamily: 'inherit',
+  color: '#64748b',
+  borderBottom: '3px solid transparent',
+  marginBottom: -2,
+  fontWeight: 'bold',
+}
+
+const tabActiveStyle: React.CSSProperties = {
+  color: '#3B82F6',
+  borderBottomColor: '#3B82F6',
+}
+
+const tabContentStyle: React.CSSProperties = {
+  background: 'white',
+  padding: 25,
+  borderRadius: '0 0 8px 8px',
+  border: '1px solid #e2e8f0',
+  borderTop: 'none',
+  minHeight: 300,
+}
+
+const emptyStyle: React.CSSProperties = {
+  background: 'white',
+  padding: 40,
+  borderRadius: 8,
+  border: '1px solid #e2e8f0',
+  textAlign: 'center',
+  color: '#64748b',
+}
+
+const emptyTabStyle: React.CSSProperties = {
+  textAlign: 'center',
+  padding: 40,
+}
+
+const errorStyle: React.CSSProperties = {
+  background: '#fee2e2',
+  color: '#991b1b',
+  padding: 12,
+  borderRadius: 6,
+}
+
+const tableStyle: React.CSSProperties = {
+  width: '100%',
+  borderCollapse: 'collapse',
+  borderRadius: 8,
+  overflow: 'hidden',
+}
+
+const thStyle: React.CSSProperties = {
+  background: '#1e293b',
+  color: 'white',
+  padding: '10px 15px',
+  textAlign: 'right',
+  fontSize: 13,
+  fontWeight: 'bold',
+}
+
+const tdStyle: React.CSSProperties = {
+  padding: '10px 15px',
+  borderBottom: '1px solid #e2e8f0',
+  fontSize: 14,
+  color: '#1e293b',
+}
