@@ -84,3 +84,45 @@ dir *.md             # عرض ملفات markdown
 - [ ] نموذج تعديل/حذف مادة
 - [ ] تبويبة الأقسام
 - [ ] تبويبة الأساتذة
+
+## 📅 جلسة 9/10/2026 (بعد الجمعة)
+
+### ✅ ما أُنجز:
+
+#### المصادقة والنظام:
+- [x] تسجيل الدخول بـ Supabase Auth
+- [x] الأدوار (super_admin, school_admin, teacher)
+- [x] `is_super_admin()` دالة تتجاوز RLS بأمان
+- [x] `.env` + `.gitignore` لحماية المفاتيح
+
+#### إدارة المؤسسات (CRUD كامل):
+- [x] `SchoolsList.tsx` — قائمة المؤسسات
+- [x] `AddSchoolForm.tsx` — إضافة مؤسسة
+- [x] `EditSchoolForm.tsx` — تعديل + حذف + تعطيل
+- [x] 3 مؤسسات تجريبية (ابتدائي، متوسط، ثانوي)
+
+#### إدارة المواد (CRUD كامل):
+- [x] `AddSubjectForm.tsx` — إضافة مادة
+- [x] `EditSubjectForm.tsx` — تعديل + حذف مادة
+- [x] `SchoolDataPage.tsx` — صفحة مركزية مع Tabs
+- [x] 12 مادة مربوطة بـ "متوسطة الأمير عبد القادر"
+- [x] عزل Multi-Tenant عبر `school_id`
+
+#### Git/GitHub:
+- [x] ربط المشروع بـ GitHub (Private repo)
+- [x] أول commits مرفوعة
+
+### 🎯 الخطوة التالية:
+- [ ] تبويبة **الأقسام** (`classes`)
+- [ ] تبويبة **الأساتذة** (`teachers`)
+- [ ] ربط الأساتذة بالمواد (`teacher_subjects`)
+- [ ] ثم **محرّك التوليد** 🧠
+
+### 📝 ملاحظات تقنية مهمة:
+- كل جدول جديد يحتاج: `GRANT` + `POLICY` + `GRANT ON SEQUENCES`
+- `school_id` مضاف لكل الجداول المرتبطة بمؤسسة
+- `profiles` مربوط بـ `schools` عبر `school_id`
+- دالة `is_super_admin()` ضرورية لتفادي infinite recursion في RLS
+
+### 🌿 Git Workflow:
+بعد كل ميزة، نفّذ (كل أمر وحده):
