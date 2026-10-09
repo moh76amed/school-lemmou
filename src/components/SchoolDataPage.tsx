@@ -6,6 +6,7 @@ import { AddClassForm } from './AddClassForm'
 import { AddTeacherForm } from './AddTeacherForm'
 import { EditTeacherForm } from './EditTeacherForm'
 import { SubjectHoursTab } from './SubjectHoursTab'
+import { BreakManager } from './BreakManager'
 
 type School = {
   id: string
@@ -22,7 +23,7 @@ type Subject = {
   school_id: string | null
 }
 
-type Tab = 'subjects' | 'classes' | 'teachers' | 'hours' | 'settings'
+type Tab = 'subjects' | 'classes' | 'teachers' | 'hours' | 'breaks' | 'settings'
 
 export function SchoolDataPage() {
   const [schools, setSchools] = useState<School[]>([])
@@ -115,6 +116,12 @@ export function SchoolDataPage() {
             >
               ⏱️ الحجم الساعي
             </button>
+                        <button
+              onClick={() => setActiveTab('breaks')}
+              style={activeTab === 'breaks' ? { ...tabStyle, ...tabActiveStyle } : tabStyle}
+            >
+              ☕ الفسح
+            </button>
             <button
               onClick={() => setActiveTab('settings')}
               style={activeTab === 'settings' ? { ...tabStyle, ...tabActiveStyle } : tabStyle}
@@ -142,6 +149,9 @@ export function SchoolDataPage() {
                 schoolId={selectedSchoolId} 
                 schoolType={selectedSchool.school_type} 
               />
+            )}
+                        {activeTab === 'breaks' && (
+              <BreakManager schoolId={selectedSchoolId} />
             )}
             {activeTab === 'settings' && <PlaceholderTab label="الإعدادات" />}
           </div>
