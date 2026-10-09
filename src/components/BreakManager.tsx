@@ -190,10 +190,9 @@ export function BreakManager({ schoolId }: Props) {
         />
       )}
 
-      {editingBreak && (
+            {editingBreak && (
         <EditBreakForm
           breakGroup={editingBreak}
-          schoolId={schoolId}
           classes={classes}
           onSaved={() => {
             setEditingBreak(null)
@@ -455,14 +454,12 @@ function BreakForm({
 // ============================================================
 function EditBreakForm({
   breakGroup,
-  schoolId,
   classes,
   onSaved,
   onCancel,
   onDeleted,
 }: {
   breakGroup: BreakGroup
-  schoolId: string
   classes: ClassRow[]
   onSaved: () => void
   onCancel: () => void

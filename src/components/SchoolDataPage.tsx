@@ -7,6 +7,7 @@ import { AddTeacherForm } from './AddTeacherForm'
 import { EditTeacherForm } from './EditTeacherForm'
 import { SubjectHoursTab } from './SubjectHoursTab'
 import { BreakManager } from './BreakManager'
+import { AddTrackForm } from './AddTrackForm'
 
 type School = {
   id: string
@@ -23,7 +24,7 @@ type Subject = {
   school_id: string | null
 }
 
-type Tab = 'subjects' | 'classes' | 'teachers' | 'hours' | 'breaks' | 'settings'
+type Tab = 'subjects' | 'classes' | 'tracks' | 'teachers' | 'hours' | 'breaks' | 'settings'
 
 export function SchoolDataPage() {
   const [schools, setSchools] = useState<School[]>([])
@@ -104,6 +105,12 @@ export function SchoolDataPage() {
             >
               🎓 الأقسام
             </button>
+                        <button
+              onClick={() => setActiveTab('tracks')}
+              style={activeTab === 'tracks' ? { ...tabStyle, ...tabActiveStyle } : tabStyle}
+            >
+              🎯 الشعب
+            </button>
             <button
               onClick={() => setActiveTab('teachers')}
               style={activeTab === 'teachers' ? { ...tabStyle, ...tabActiveStyle } : tabStyle}
@@ -140,6 +147,9 @@ export function SchoolDataPage() {
             )}
                 {activeTab === 'classes' && (
               <ClassesTab schoolId={selectedSchoolId} />
+            )}
+                        {activeTab === 'tracks' && (
+              <TracksTab schoolId={selectedSchoolId} />
             )}
             {activeTab === 'teachers' && (
               <TeachersTab schoolId={selectedSchoolId} />
@@ -398,6 +408,126 @@ function ClassesTab({ schoolId }: { schoolId: string }) {
     </div>
   )
 }
+// ============================================================
+// تبويبة الشعب (Tracks)
+// ============================================================
+type TrackRow = {
+  id: number
+  name: string
+  code: string | null
+  color: string | null
+  order_index: number | null
+  levels: { name: string; code: string; order_index: number } | null
+}
+
+function TracksTab({ schoolId }: { schoolId: string }) {
+  const [tracks, setTracks] = useState<TrackRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [showAddForm, setShowAddForm] = useState(false)
+
+  async function loadTracks() {
+    setLoading(true)
+    setError('')
+    const { data, error: err } = await supabase
+      .from('tracks')
+      .select('id, name, code, color, order_index, levels(name, code, order_index)')
+      .eq('school_id', schoolId)
+
+    setLoading(false)
+    if (err) {
+      setError(err.message)
+      return
+    }
+    // فرز حسب order_index المستوى
+    const sorted = (data || []).sort((a: any, b: any) => {
+      const orderA = a.levels?.order_index ?? 999
+      const orderB = b.levels?.order_index ?? 999
+      if (orderA !== orderB) return orderA - orderB
+      return (a.name || '').localeCompare(b.name || '', 'ar')
+    })
+    setTracks(sorted as any)
+  }
+
+  useEffect(() => {
+    loadTracks()
+  }, [schoolId])
+
+  if (loading) return <p style={{ color: '#64748b' }}>جاري التحميل...</p>
+  if (error) return <div style={errorStyle}>{error}</div>
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
+        <div style={{ color: '#64748b', fontSize: 14 }}>
+          عدد الشعب: <strong>{tracks.length}</strong>
+        </div>
+        <button onClick={() => setShowAddForm(true)} style={addSubjectBtnStyle}>
+          ➕ إضافة شعبة
+        </button>
+      </div>
+
+      {tracks.length === 0 ? (
+        <div style={emptyTabStyle}>
+          <div style={{ fontSize: 50, marginBottom: 10 }}>🎯</div>
+          <h3 style={{ margin: 0, color: '#1e293b' }}>لا توجد شعب بعد</h3>
+          <p style={{ color: '#64748b', marginTop: 8 }}>
+            أضف شعب الثانوي لهذه المؤسسة
+          </p>
+        </div>
+      ) : (
+        <table style={tableStyle}>
+          <thead>
+            <tr>
+              <th style={thStyle}>#</th>
+              <th style={thStyle}>اللون</th>
+              <th style={thStyle}>اسم الشعبة</th>
+              <th style={thStyle}>الرمز</th>
+              <th style={thStyle}>المستوى</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tracks.map((t, i) => (
+              <tr key={t.id}>
+                <td style={tdStyle}>{i + 1}</td>
+                <td style={tdStyle}>
+                  <div style={{
+                    width: 24, height: 24,
+                    background: t.color || '#ccc',
+                    borderRadius: 4,
+                    border: '1px solid #999',
+                  }} />
+                </td>
+                <td style={tdStyle}><strong>{t.name}</strong></td>
+                <td style={tdStyle}>{t.code || '—'}</td>
+                <td style={tdStyle}>
+                  {t.levels?.name || '—'}
+                  {t.levels?.code && (
+                    <span style={{ color: '#64748b', fontSize: 12, marginRight: 4 }}>
+                      ({t.levels.code})
+                    </span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {showAddForm && (
+        <AddTrackForm
+          schoolId={schoolId}
+          onSaved={() => {
+            setShowAddForm(false)
+            loadTracks()
+          }}
+          onCancel={() => setShowAddForm(false)}
+        />
+      )}
+    </div>
+  )
+}
+
 // ============================================================
 // تبويبة الأساتذة (Teachers)
 // ============================================================
