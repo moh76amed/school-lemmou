@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { AddSubjectForm } from './AddSubjectForm'
+import { EditSubjectForm } from './EditSubjectForm'
 
 type School = {
   id: string
@@ -138,6 +139,7 @@ function SubjectsTab({ schoolId, schoolStage }: { schoolId: string; schoolStage:
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [showAddForm, setShowAddForm] = useState(false)
+  const [editingSubject, setEditingSubject] = useState<Subject | null>(null)
 
   async function loadSubjects() {
     setLoading(true)
@@ -194,6 +196,7 @@ function SubjectsTab({ schoolId, schoolStage }: { schoolId: string; schoolStage:
             <th style={thStyle}>الاسم</th>
             <th style={thStyle}>الرمز</th>
             <th style={thStyle}>الطور</th>
+            <th style={thStyle}>إجراءات</th>
           </tr>
         </thead>
         <tbody>
@@ -210,7 +213,16 @@ function SubjectsTab({ schoolId, schoolStage }: { schoolId: string; schoolStage:
               </td>
               <td style={tdStyle}>{s.name}</td>
               <td style={tdStyle}>{s.code || '—'}</td>
-              <td style={tdStyle}>{s.stage || '—'}</td>
+                            <td style={tdStyle}>{s.stage || '—'}</td>
+              <td style={tdStyle}>
+                <button
+                  onClick={() => setEditingSubject(s)}
+                  style={editSubjectBtnStyle}
+                  title="تعديل"
+                >
+                  ✏️
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>
@@ -225,6 +237,21 @@ function SubjectsTab({ schoolId, schoolStage }: { schoolId: string; schoolStage:
             loadSubjects()
           }}
           onCancel={() => setShowAddForm(false)}
+        />
+      )}
+      
+      {editingSubject && (
+        <EditSubjectForm
+          subject={editingSubject}
+          onSaved={() => {
+            setEditingSubject(null)
+            loadSubjects()
+          }}
+          onCancel={() => setEditingSubject(null)}
+          onDeleted={() => {
+            setEditingSubject(null)
+            loadSubjects()
+          }}
         />
       )}
     </div>
@@ -390,5 +417,15 @@ const addSubjectBtnStyle: React.CSSProperties = {
   cursor: 'pointer',
   fontSize: 14,
   fontWeight: 'bold',
+  fontFamily: 'inherit',
+}
+const editSubjectBtnStyle: React.CSSProperties = {
+  background: '#3B82F6',
+  color: 'white',
+  border: 'none',
+  padding: '6px 12px',
+  borderRadius: 4,
+  cursor: 'pointer',
+  fontSize: 14,
   fontFamily: 'inherit',
 }
