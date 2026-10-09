@@ -9,6 +9,7 @@ import { SubjectHoursTab } from './SubjectHoursTab'
 import { BreakManager } from './BreakManager'
 import { AddTrackForm } from './AddTrackForm'
 import { EditClassForm } from './EditClassForm'
+import { EditTrackForm } from './EditTrackForm'
 
 type School = {
   id: string
@@ -257,7 +258,7 @@ function SubjectsTab({ schoolId, schoolStage }: { schoolId: string; schoolStage:
               </td>
               <td style={tdStyle}>{s.name}</td>
               <td style={tdStyle}>{s.code || '—'}</td>
-                            <td style={tdStyle}>{s.stage || '—'}</td>
+              <td style={tdStyle}>{s.stage || '—'}</td>
               <td style={tdStyle}>
                 <button
                   onClick={() => setEditingSubject(s)}
@@ -393,7 +394,7 @@ function ClassesTab({ schoolId, schoolType }: { schoolId: string; schoolType: st
                 <td style={tdStyle}>{c.levels?.name || '—'}</td>
                 <td style={tdStyle}>{c.male_count ?? 0}</td>
                 <td style={tdStyle}>{c.female_count ?? 0}</td>
-                                <td style={tdStyle}>
+                <td style={tdStyle}>
                   <strong style={{ color: '#1e40af' }}>{c.student_count ?? 0}</strong>
                 </td>
                 <td style={tdStyle}>
@@ -449,6 +450,7 @@ type TrackRow = {
   name: string
   code: string | null
   color: string | null
+  level_id: number | null
   order_index: number | null
   levels: { name: string; code: string; order_index: number } | null
 }
@@ -458,13 +460,14 @@ function TracksTab({ schoolId }: { schoolId: string }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [showAddForm, setShowAddForm] = useState(false)
+  const [editingTrack, setEditingTrack] = useState<TrackRow | null>(null)
 
   async function loadTracks() {
     setLoading(true)
     setError('')
     const { data, error: err } = await supabase
       .from('tracks')
-      .select('id, name, code, color, order_index, levels(name, code, order_index)')
+      .select('id, name, code, color, level_id, order_index, levels(name, code, order_index)')
       .eq('school_id', schoolId)
 
     setLoading(false)
@@ -517,6 +520,7 @@ function TracksTab({ schoolId }: { schoolId: string }) {
               <th style={thStyle}>اسم الشعبة</th>
               <th style={thStyle}>الرمز</th>
               <th style={thStyle}>المستوى</th>
+              <th style={thStyle}>إجراءات</th>
             </tr>
           </thead>
           <tbody>
@@ -533,13 +537,22 @@ function TracksTab({ schoolId }: { schoolId: string }) {
                 </td>
                 <td style={tdStyle}><strong>{t.name}</strong></td>
                 <td style={tdStyle}>{t.code || '—'}</td>
-                <td style={tdStyle}>
+                                <td style={tdStyle}>
                   {t.levels?.name || '—'}
                   {t.levels?.code && (
                     <span style={{ color: '#64748b', fontSize: 12, marginRight: 4 }}>
                       ({t.levels.code})
                     </span>
                   )}
+                </td>
+                <td style={tdStyle}>
+                  <button
+                    onClick={() => setEditingTrack(t)}
+                    style={editSubjectBtnStyle}
+                    title="تعديل"
+                  >
+                    ✏️
+                  </button>
                 </td>
               </tr>
             ))}
@@ -555,6 +568,21 @@ function TracksTab({ schoolId }: { schoolId: string }) {
             loadTracks()
           }}
           onCancel={() => setShowAddForm(false)}
+        />
+      )}
+      
+      {editingTrack && (
+        <EditTrackForm
+          track={editingTrack}
+          onSaved={() => {
+            setEditingTrack(null)
+            loadTracks()
+          }}
+          onCancel={() => setEditingTrack(null)}
+          onDeleted={() => {
+            setEditingTrack(null)
+            loadTracks()
+          }}
         />
       )}
     </div>

@@ -9,6 +9,14 @@ type Level = {
   stage: string | null
 }
 
+type Track = {
+  id: number
+  name: string
+  code: string | null
+  color: string | null
+  level_id: number
+}
+
 type Props = {
   schoolId: string
   schoolType: string
@@ -19,6 +27,8 @@ type Props = {
 export function AddClassForm({ schoolId, schoolType, onSaved, onCancel }: Props) {
   const [levels, setLevels] = useState<Level[]>([])
   const [selectedLevelId, setSelectedLevelId] = useState<number | null>(null)
+  const [tracks, setTracks] = useState<Track[]>([])
+  const [selectedTrackId, setSelectedTrackId] = useState<number | null>(null)
   const [classNumber, setClassNumber] = useState<number>(1)
   const [maleCount, setMaleCount] = useState<number>(0)
   const [femaleCount, setFemaleCount] = useState<number>(0)
@@ -26,8 +36,9 @@ export function AddClassForm({ schoolId, schoolType, onSaved, onCancel }: Props)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [loadingLevels, setLoadingLevels] = useState(true)
+  const [loadingTracks, setLoadingTracks] = useState(false)
 
-  // تحميل المستويات مفلترة حسب طور المؤسسة ومرتبة حسب order_index
+  // تحميل المستويات مفلترة حسب طور المؤسسة
   useEffect(() => {
     supabase
       .from('levels')
@@ -42,10 +53,44 @@ export function AddClassForm({ schoolId, schoolType, onSaved, onCancel }: Props)
   }, [schoolType])
 
   const selectedLevel = levels.find(l => l.id === selectedLevelId)
+  const isSecondary = selectedLevel?.stage === 'secondary'
+
+  // تحميل الشعب عند تغيير المستوى (للثانوي فقط)
+  useEffect(() => {
+    if (!selectedLevelId || !isSecondary) {
+      setTracks([])
+      setSelectedTrackId(null)
+      return
+    }
+
+    setLoadingTracks(true)
+    supabase
+      .from('tracks')
+      .select('id, name, code, color, level_id')
+      .eq('school_id', schoolId)
+      .eq('level_id', selectedLevelId)
+      .order('name')
+      .then(({ data }) => {
+        setTracks(data || [])
+        setSelectedTrackId(null)
+        setLoadingTracks(false)
+      })
+  }, [selectedLevelId, schoolId, isSecondary])
+
+  const selectedTrack = tracks.find(t => t.id === selectedTrackId)
   const totalCount = maleCount + femaleCount
-  const className = selectedLevel
-    ? `${selectedLevel.name} ${classNumber}`
-    : ''
+
+  // معاينة الاسم:
+  // ابتدائي/متوسط: "السنة الأولى ابتدائي 1"
+  // ثانوي: "السنة الأولى ثانوي ج م ع ت 1"
+  const className = (() => {
+    if (!selectedLevel) return ''
+    if (isSecondary) {
+      if (!selectedTrack) return `${selectedLevel.name} ${classNumber}`
+      return `${selectedLevel.name} ${selectedTrack.name} ${classNumber}`
+    }
+    return `${selectedLevel.name} ${classNumber}`
+  })()
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -53,6 +98,11 @@ export function AddClassForm({ schoolId, schoolType, onSaved, onCancel }: Props)
 
     if (!selectedLevelId) {
       setError('يجب اختيار المستوى')
+      return
+    }
+
+    if (isSecondary && !selectedTrackId) {
+      setError('يجب اختيار الشعبة للطور الثانوي')
       return
     }
 
@@ -66,6 +116,7 @@ export function AddClassForm({ schoolId, schoolType, onSaved, onCancel }: Props)
       name: className,
       level_id: selectedLevelId,
       school_id: schoolId,
+      track_id: isSecondary ? selectedTrackId : null,
       male_count: maleCount,
       female_count: femaleCount,
       student_count: totalCount,
@@ -105,6 +156,33 @@ export function AddClassForm({ schoolId, schoolType, onSaved, onCancel }: Props)
               ))}
             </select>
           </label>
+
+          {/* الشعبة (للثانوي فقط) */}
+          {isSecondary && (
+            <label style={labelStyle}>
+              الشعبة *
+              {loadingTracks ? (
+                <div style={{ color: '#64748b', padding: 10 }}>... جاري التحميل</div>
+              ) : tracks.length === 0 ? (
+                <div style={warningStyle}>
+                  ⚠️ لا توجد شعب لهذا المستوى. أضف شعبًا من تبويبة "الشعب" أولًا.
+                </div>
+              ) : (
+                <select
+                  value={selectedTrackId || ''}
+                  onChange={(e) => setSelectedTrackId(Number(e.target.value))}
+                  style={inputStyle}
+                >
+                  <option value="">— اختر الشعبة —</option>
+                  {tracks.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} {t.code ? `(${t.code})` : ''}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </label>
+          )}
 
           {/* رقم الفوج */}
           <label style={labelStyle}>
@@ -258,6 +336,16 @@ const previewStyle: React.CSSProperties = {
   fontSize: 15,
   marginBottom: 14,
   textAlign: 'center',
+}
+
+const warningStyle: React.CSSProperties = {
+  background: '#fef3c7',
+  border: '1px solid #fcd34d',
+  color: '#92400e',
+  padding: 10,
+  borderRadius: 6,
+  fontSize: 13,
+  marginTop: 6,
 }
 
 const errorStyle: React.CSSProperties = {
