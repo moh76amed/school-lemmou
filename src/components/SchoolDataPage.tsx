@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { AddSubjectForm } from './AddSubjectForm'
 import { EditSubjectForm } from './EditSubjectForm'
 import { AddClassForm } from './AddClassForm'
+import { AddTeacherForm } from './AddTeacherForm'
 
 type School = {
   id: string
@@ -125,7 +126,9 @@ export function SchoolDataPage() {
                 {activeTab === 'classes' && (
               <ClassesTab schoolId={selectedSchoolId} />
             )}
-            {activeTab === 'teachers' && <PlaceholderTab label="الأساتذة" />}
+            {activeTab === 'teachers' && (
+              <TeachersTab schoolId={selectedSchoolId} />
+            )}
             {activeTab === 'settings' && <PlaceholderTab label="الإعدادات" />}
           </div>
         </>
@@ -370,6 +373,177 @@ function ClassesTab({ schoolId }: { schoolId: string }) {
       )}
     </div>
   )
+}
+// ============================================================
+// تبويبة الأساتذة (Teachers)
+// ============================================================
+type TeacherRow = {
+  id: string
+  first_name: string
+  last_name: string
+  email: string | null
+  phone: string | null
+  is_teacher: boolean | null
+  contract_type: string | null
+  min_hours_per_week: number | null
+  max_hours_per_week: number | null
+  max_hours_per_day: number | null
+  teacher_subjects: { subjects: { id: number; name: string; color: string } | null }[] | null
+}
+
+function TeachersTab({ schoolId }: { schoolId: string }) {
+  const [teachers, setTeachers] = useState<TeacherRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [showAddForm, setShowAddForm] = useState(false)
+
+  async function loadTeachers() {
+    setLoading(true)
+    setError('')
+    const { data, error: err } = await supabase
+      .from('teachers')
+      .select(`
+        id, first_name, last_name, email, phone,
+        is_teacher, contract_type,
+        min_hours_per_week, max_hours_per_week, max_hours_per_day,
+        teacher_subjects(subjects(id, name, color))
+      `)
+      .eq('school_id', schoolId)
+      .eq('is_teacher', true)
+      .order('last_name')
+
+    setLoading(false)
+    if (err) {
+      setError(err.message)
+      return
+    }
+    setTeachers((data as any) || [])
+  }
+
+  useEffect(() => {
+    loadTeachers()
+  }, [schoolId])
+
+  if (loading) return <p style={{ color: '#64748b' }}>جاري التحميل...</p>
+  if (error) return <div style={errorStyle}>{error}</div>
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
+        <div style={{ color: '#64748b', fontSize: 14 }}>
+          عدد الأساتذة: <strong>{teachers.length}</strong>
+        </div>
+        <button onClick={() => setShowAddForm(true)} style={addSubjectBtnStyle}>
+          ➕ إضافة أستاذ
+        </button>
+      </div>
+
+      {teachers.length === 0 ? (
+        <div style={emptyTabStyle}>
+          <div style={{ fontSize: 50, marginBottom: 10 }}>👨‍🏫</div>
+          <h3 style={{ margin: 0, color: '#1e293b' }}>لا يوجد أساتذة بعد</h3>
+          <p style={{ color: '#64748b', marginTop: 8 }}>
+            ابدأ بإضافة أول أستاذ لهذه المؤسسة
+          </p>
+        </div>
+      ) : (
+        <table style={tableStyle}>
+          <thead>
+            <tr>
+              <th style={thStyle}>#</th>
+              <th style={thStyle}>الاسم واللقب</th>
+              <th style={thStyle}>التوظيف</th>
+              <th style={thStyle}>المواد</th>
+              <th style={thStyle}>الساعات الأسبوعية</th>
+              <th style={thStyle}>الهاتف</th>
+            </tr>
+          </thead>
+          <tbody>
+            {teachers.map((t, i) => (
+              <tr key={t.id}>
+                <td style={tdStyle}>{i + 1}</td>
+                 <td style={tdStyle}>
+                  <strong>{t.last_name} {t.first_name}</strong>
+                  {t.email && (
+                    <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                      {t.email}
+                    </div>
+                  )}
+                </td>
+                <td style={tdStyle}>
+                  {getContractBadge(t.contract_type)}
+                </td>
+                <td style={tdStyle}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                    {t.teacher_subjects && t.teacher_subjects.length > 0
+                      ? t.teacher_subjects.map((ts, idx) => (
+                          <span
+                            key={idx}
+                            style={{
+                              background: ts.subjects?.color || '#ccc',
+                              color: 'white',
+                              padding: '2px 8px',
+                              borderRadius: 10,
+                              fontSize: 11,
+                              fontWeight: 'bold',
+                            }}
+                          >
+                            {ts.subjects?.name || '—'}
+                          </span>
+                        ))
+                      : <span style={{ color: '#94a3b8', fontSize: 12 }}>—</span>
+                    }
+                  </div>
+                </td>
+                <td style={tdStyle}>
+                  <span style={{ fontSize: 13 }}>
+                    {t.min_hours_per_week ?? 0} — {t.max_hours_per_week ?? 0}
+                  </span>
+                </td>
+                <td style={tdStyle}>
+                  <span style={{ direction: 'ltr', display: 'inline-block', fontSize: 13 }}>
+                    {t.phone || '—'}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {showAddForm && (
+        <AddTeacherForm
+          schoolId={schoolId}
+          onSaved={() => {
+            setShowAddForm(false)
+            loadTeachers()
+          }}
+          onCancel={() => setShowAddForm(false)}
+        />
+      )}
+    </div>
+  )
+}
+
+function getContractBadge(type: string | null) {
+  const base: React.CSSProperties = {
+    padding: '3px 10px',
+    borderRadius: 12,
+    fontSize: 12,
+    fontWeight: 'bold',
+    display: 'inline-block',
+    whiteSpace: 'nowrap',
+  }
+  switch (type) {
+    case 'permanent':
+      return <span style={{ ...base, background: '#dcfce7', color: '#166534' }}>🟢 دائم</span>
+    case 'contract':
+      return <span style={{ ...base, background: '#fef3c7', color: '#92400e' }}>🟡 متعاقد</span>
+    case 'vacation':
+      return <span style={{ ...base, background: '#dbeafe', color: '#1e40af' }}>🔵 استخلاف</span>
+    default:
+      return <span style={{ ...base, background: '#e5e7eb', color: '#374151' }}>—</span>
+  }
 }
 
 // ============================================================
