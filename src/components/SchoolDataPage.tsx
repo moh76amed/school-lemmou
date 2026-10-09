@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { AddSubjectForm } from './AddSubjectForm'
 
 type School = {
   id: string
@@ -113,7 +114,12 @@ export function SchoolDataPage() {
 
           {/* محتوى التبويبة */}
           <div style={tabContentStyle}>
-            {activeTab === 'subjects' && <SubjectsTab schoolId={selectedSchoolId} />}
+                        {activeTab === 'subjects' && selectedSchool && (
+              <SubjectsTab 
+                schoolId={selectedSchoolId} 
+                schoolStage={selectedSchool.school_type}
+              />
+            )}
             {activeTab === 'classes'  && <PlaceholderTab label="الأقسام" />}
             {activeTab === 'teachers' && <PlaceholderTab label="الأساتذة" />}
             {activeTab === 'settings' && <PlaceholderTab label="الإعدادات" />}
@@ -127,10 +133,11 @@ export function SchoolDataPage() {
 // ============================================================
 // تبويبة المواد (Subjects)
 // ============================================================
-function SubjectsTab({ schoolId }: { schoolId: string }) {
+function SubjectsTab({ schoolId, schoolStage }: { schoolId: string; schoolStage: string }) {
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [showAddForm, setShowAddForm] = useState(false)
 
   async function loadSubjects() {
     setLoading(true)
@@ -168,10 +175,15 @@ function SubjectsTab({ schoolId }: { schoolId: string }) {
     )
   }
 
-  return (
+    return (
     <div>
-      <div style={{ marginBottom: 15, color: '#64748b', fontSize: 14 }}>
-        عدد المواد: <strong>{subjects.length}</strong>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
+        <div style={{ color: '#64748b', fontSize: 14 }}>
+          عدد المواد: <strong>{subjects.length}</strong>
+        </div>
+        <button onClick={() => setShowAddForm(true)} style={addSubjectBtnStyle}>
+          ➕ إضافة مادة
+        </button>
       </div>
 
       <table style={tableStyle}>
@@ -203,6 +215,18 @@ function SubjectsTab({ schoolId }: { schoolId: string }) {
           ))}
         </tbody>
       </table>
+      
+      {showAddForm && (
+        <AddSubjectForm
+          schoolId={schoolId}
+          schoolStage={schoolStage}
+          onSaved={() => {
+            setShowAddForm(false)
+            loadSubjects()
+          }}
+          onCancel={() => setShowAddForm(false)}
+        />
+      )}
     </div>
   )
 }
@@ -356,4 +380,15 @@ const tdStyle: React.CSSProperties = {
   borderBottom: '1px solid #e2e8f0',
   fontSize: 14,
   color: '#1e293b',
+}
+const addSubjectBtnStyle: React.CSSProperties = {
+  background: '#3B82F6',
+  color: 'white',
+  border: 'none',
+  padding: '8px 16px',
+  borderRadius: 6,
+  cursor: 'pointer',
+  fontSize: 14,
+  fontWeight: 'bold',
+  fontFamily: 'inherit',
 }
