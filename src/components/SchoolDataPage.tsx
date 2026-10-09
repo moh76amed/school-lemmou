@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { AddSubjectForm } from './AddSubjectForm'
 import { EditSubjectForm } from './EditSubjectForm'
+import { AddClassForm } from './AddClassForm'
 
 type School = {
   id: string
@@ -121,7 +122,9 @@ export function SchoolDataPage() {
                 schoolStage={selectedSchool.school_type}
               />
             )}
-            {activeTab === 'classes'  && <PlaceholderTab label="الأقسام" />}
+                {activeTab === 'classes' && (
+              <ClassesTab schoolId={selectedSchoolId} />
+            )}
             {activeTab === 'teachers' && <PlaceholderTab label="الأساتذة" />}
             {activeTab === 'settings' && <PlaceholderTab label="الإعدادات" />}
           </div>
@@ -252,6 +255,117 @@ function SubjectsTab({ schoolId, schoolStage }: { schoolId: string; schoolStage:
             setEditingSubject(null)
             loadSubjects()
           }}
+        />
+      )}
+    </div>
+  )
+}
+// ============================================================
+// تبويبة الأقسام (Classes)
+// ============================================================
+type ClassRow = {
+  id: number
+  name: string
+  level_id: number | null
+  school_id: string | null
+  student_count: number | null
+  male_count: number | null
+  female_count: number | null
+  levels: { name: string; order_index: number } | null
+}
+
+function ClassesTab({ schoolId }: { schoolId: string }) {
+  const [classes, setClasses] = useState<ClassRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [showAddForm, setShowAddForm] = useState(false)
+
+  async function loadClasses() {
+    setLoading(true)
+    setError('')
+    const { data, error: err } = await supabase
+      .from('classes')
+      .select('id, name, level_id, school_id, student_count, male_count, female_count, levels(name, order_index)')
+      .eq('school_id', schoolId)
+
+    setLoading(false)
+    if (err) {
+      setError(err.message)
+      return
+    }
+    // فرز حسب order_index ثم الاسم
+    const sorted = (data || []).sort((a: any, b: any) => {
+      const orderA = a.levels?.order_index ?? 999
+      const orderB = b.levels?.order_index ?? 999
+      if (orderA !== orderB) return orderA - orderB
+      return (a.name || '').localeCompare(b.name || '', 'ar')
+    })
+    setClasses(sorted as any)
+  }
+
+  useEffect(() => {
+    loadClasses()
+  }, [schoolId])
+
+  if (loading) return <p style={{ color: '#64748b' }}>جاري التحميل...</p>
+  if (error) return <div style={errorStyle}>{error}</div>
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
+        <div style={{ color: '#64748b', fontSize: 14 }}>
+          عدد الأقسام: <strong>{classes.length}</strong>
+        </div>
+        <button onClick={() => setShowAddForm(true)} style={addSubjectBtnStyle}>
+          ➕ إضافة قسم
+        </button>
+      </div>
+
+      {classes.length === 0 ? (
+        <div style={emptyTabStyle}>
+          <div style={{ fontSize: 50, marginBottom: 10 }}>🎓</div>
+          <h3 style={{ margin: 0, color: '#1e293b' }}>لا توجد أقسام بعد</h3>
+          <p style={{ color: '#64748b', marginTop: 8 }}>
+            ابدأ بإضافة أول قسم لهذه المؤسسة
+          </p>
+        </div>
+      ) : (
+        <table style={tableStyle}>
+          <thead>
+            <tr>
+              <th style={thStyle}>#</th>
+              <th style={thStyle}>اسم القسم</th>
+              <th style={thStyle}>المستوى</th>
+              <th style={thStyle}>ذكور</th>
+              <th style={thStyle}>إناث</th>
+              <th style={thStyle}>المجموع</th>
+            </tr>
+          </thead>
+          <tbody>
+            {classes.map((c, i) => (
+              <tr key={c.id}>
+                <td style={tdStyle}>{i + 1}</td>
+                <td style={tdStyle}><strong>{c.name}</strong></td>
+                <td style={tdStyle}>{c.levels?.name || '—'}</td>
+                <td style={tdStyle}>{c.male_count ?? 0}</td>
+                <td style={tdStyle}>{c.female_count ?? 0}</td>
+                <td style={tdStyle}>
+                  <strong style={{ color: '#1e40af' }}>{c.student_count ?? 0}</strong>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {showAddForm && (
+        <AddClassForm
+          schoolId={schoolId}
+          onSaved={() => {
+            setShowAddForm(false)
+            loadClasses()
+          }}
+          onCancel={() => setShowAddForm(false)}
         />
       )}
     </div>
