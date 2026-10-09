@@ -8,6 +8,7 @@ import { EditTeacherForm } from './EditTeacherForm'
 import { SubjectHoursTab } from './SubjectHoursTab'
 import { BreakManager } from './BreakManager'
 import { AddTrackForm } from './AddTrackForm'
+import { EditClassForm } from './EditClassForm'
 
 type School = {
   id: string
@@ -319,6 +320,7 @@ function ClassesTab({ schoolId, schoolType }: { schoolId: string; schoolType: st
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [showAddForm, setShowAddForm] = useState(false)
+  const [editingClass, setEditingClass] = useState<ClassRow | null>(null)
 
   async function loadClasses() {
     setLoading(true)
@@ -379,7 +381,9 @@ function ClassesTab({ schoolId, schoolType }: { schoolId: string; schoolType: st
               <th style={thStyle}>ذكور</th>
               <th style={thStyle}>إناث</th>
               <th style={thStyle}>المجموع</th>
-            </tr>
+              <th style={thStyle}>إجراءات</th>
+              </tr>
+            
           </thead>
           <tbody>
             {classes.map((c, i) => (
@@ -389,8 +393,17 @@ function ClassesTab({ schoolId, schoolType }: { schoolId: string; schoolType: st
                 <td style={tdStyle}>{c.levels?.name || '—'}</td>
                 <td style={tdStyle}>{c.male_count ?? 0}</td>
                 <td style={tdStyle}>{c.female_count ?? 0}</td>
-                <td style={tdStyle}>
+                                <td style={tdStyle}>
                   <strong style={{ color: '#1e40af' }}>{c.student_count ?? 0}</strong>
+                </td>
+                <td style={tdStyle}>
+                  <button
+                    onClick={() => setEditingClass(c)}
+                    style={editSubjectBtnStyle}
+                    title="تعديل"
+                  >
+                    ✏️
+                  </button>
                 </td>
               </tr>
             ))}
@@ -407,6 +420,22 @@ function ClassesTab({ schoolId, schoolType }: { schoolId: string; schoolType: st
             loadClasses()
           }}
           onCancel={() => setShowAddForm(false)}
+        />
+      )}
+      
+      {editingClass && (
+        <EditClassForm
+          classRow={editingClass}
+          schoolType={schoolType}
+          onSaved={() => {
+            setEditingClass(null)
+            loadClasses()
+          }}
+          onCancel={() => setEditingClass(null)}
+          onDeleted={() => {
+            setEditingClass(null)
+            loadClasses()
+          }}
         />
       )}
     </div>
