@@ -145,8 +145,11 @@ export function SchoolDataPage() {
                 schoolStage={selectedSchool.school_type}
               />
             )}
-                {activeTab === 'classes' && (
-              <ClassesTab schoolId={selectedSchoolId} />
+                            {activeTab === 'classes' && selectedSchool && (
+              <ClassesTab 
+                schoolId={selectedSchoolId} 
+                schoolType={selectedSchool.school_type}
+              />
             )}
                         {activeTab === 'tracks' && (
               <TracksTab schoolId={selectedSchoolId} />
@@ -311,7 +314,7 @@ type ClassRow = {
   levels: { name: string; order_index: number } | null
 }
 
-function ClassesTab({ schoolId }: { schoolId: string }) {
+function ClassesTab({ schoolId, schoolType }: { schoolId: string; schoolType: string }) {
   const [classes, setClasses] = useState<ClassRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -395,9 +398,10 @@ function ClassesTab({ schoolId }: { schoolId: string }) {
         </table>
       )}
 
-      {showAddForm && (
+            {showAddForm && (
         <AddClassForm
           schoolId={schoolId}
+          schoolType={schoolType}
           onSaved={() => {
             setShowAddForm(false)
             loadClasses()

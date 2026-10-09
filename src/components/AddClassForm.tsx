@@ -6,15 +6,17 @@ type Level = {
   name: string
   code: string | null
   order_index: number
+  stage: string | null
 }
 
 type Props = {
   schoolId: string
+  schoolType: string
   onSaved: () => void
   onCancel: () => void
 }
 
-export function AddClassForm({ schoolId, onSaved, onCancel }: Props) {
+export function AddClassForm({ schoolId, schoolType, onSaved, onCancel }: Props) {
   const [levels, setLevels] = useState<Level[]>([])
   const [selectedLevelId, setSelectedLevelId] = useState<number | null>(null)
   const [classNumber, setClassNumber] = useState<number>(1)
@@ -25,18 +27,19 @@ export function AddClassForm({ schoolId, onSaved, onCancel }: Props) {
   const [error, setError] = useState('')
   const [loadingLevels, setLoadingLevels] = useState(true)
 
-  // تحميل المستويات (مرتبة حسب order_index)
+  // تحميل المستويات مفلترة حسب طور المؤسسة ومرتبة حسب order_index
   useEffect(() => {
     supabase
       .from('levels')
-      .select('id, name, code, order_index')
+      .select('id, name, code, order_index, stage')
+      .eq('stage', schoolType)
       .order('order_index')
       .then(({ data }) => {
         setLevels(data || [])
         if (data && data.length > 0) setSelectedLevelId(data[0].id)
         setLoadingLevels(false)
       })
-  }, [])
+  }, [schoolType])
 
   const selectedLevel = levels.find(l => l.id === selectedLevelId)
   const totalCount = maleCount + femaleCount
