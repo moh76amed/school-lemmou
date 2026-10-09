@@ -4,6 +4,7 @@ import { AddSubjectForm } from './AddSubjectForm'
 import { EditSubjectForm } from './EditSubjectForm'
 import { AddClassForm } from './AddClassForm'
 import { AddTeacherForm } from './AddTeacherForm'
+import { EditTeacherForm } from './EditTeacherForm'
 
 type School = {
   id: string
@@ -396,6 +397,7 @@ function TeachersTab({ schoolId }: { schoolId: string }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [showAddForm, setShowAddForm] = useState(false)
+  const [editingTeacher, setEditingTeacher] = useState<TeacherRow | null>(null)
 
   async function loadTeachers() {
     setLoading(true)
@@ -456,6 +458,7 @@ function TeachersTab({ schoolId }: { schoolId: string }) {
               <th style={thStyle}>المواد</th>
               <th style={thStyle}>الساعات الأسبوعية</th>
               <th style={thStyle}>الهاتف</th>
+              <th style={thStyle}>إجراءات</th>
             </tr>
           </thead>
           <tbody>
@@ -500,10 +503,19 @@ function TeachersTab({ schoolId }: { schoolId: string }) {
                     {t.min_hours_per_week ?? 0} — {t.max_hours_per_week ?? 0}
                   </span>
                 </td>
-                <td style={tdStyle}>
+                                <td style={tdStyle}>
                   <span style={{ direction: 'ltr', display: 'inline-block', fontSize: 13 }}>
                     {t.phone || '—'}
                   </span>
+                </td>
+                <td style={tdStyle}>
+                  <button
+                    onClick={() => setEditingTeacher(t)}
+                    style={editSubjectBtnStyle}
+                    title="تعديل"
+                  >
+                    ✏️
+                  </button>
                 </td>
               </tr>
             ))}
@@ -519,6 +531,22 @@ function TeachersTab({ schoolId }: { schoolId: string }) {
             loadTeachers()
           }}
           onCancel={() => setShowAddForm(false)}
+        />
+      )}
+      
+      {editingTeacher && (
+        <EditTeacherForm
+          teacher={editingTeacher}
+          schoolId={schoolId}
+          onSaved={() => {
+            setEditingTeacher(null)
+            loadTeachers()
+          }}
+          onCancel={() => setEditingTeacher(null)}
+          onDeleted={() => {
+            setEditingTeacher(null)
+            loadTeachers()
+          }}
         />
       )}
     </div>

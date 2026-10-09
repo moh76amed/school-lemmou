@@ -126,3 +126,61 @@ dir *.md             # عرض ملفات markdown
 
 ### 🌿 Git Workflow:
 بعد كل ميزة، نفّذ (كل أمر وحده):
+
+
+## 📅 جلسة 9/10/2026 (مساءً - بعد الجمعة)
+
+### ✅ ما أُنجز:
+
+#### إدارة الأقسام (Classes):
+- [x] `AddClassForm.tsx` — إضافة قسم مع معاينة الاسم تلقائيًا
+- [x] `ClassesTab` — عرض الأقسام (اسم، مستوى، ذكور، إناث، مجموع)
+- [x] صيغة الاسم: `[المستوى] [رقم الفوج]` (مثال: `السنة الأولى ابتدائي 1`)
+- [x] قسمان تجريبيان في "متوسطة الأمير عبد القادر"
+
+#### إدارة الأساتذة (Teachers):
+- [x] تحديث جدول `teachers`:
+  - `contract_type` (permanent/contract/vacation)
+  - `min_hours_per_week`, `max_hours_per_week`, `max_hours_per_day`
+  - `is_teacher`
+- [x] `id` أصبح له `DEFAULT gen_random_uuid()`
+- [x] `AddTeacherForm.tsx` — نموذج متكامل:
+  - اللقب أولًا، الاسم ثانيًا
+  - نوع التوظيف (3 خيارات)
+  - الحجم الساعاتي (min/max week + max day)
+  - المواد (checkboxes مع ألوان)
+- [x] `TeachersTab` — عرض الأساتذة:
+  - الاسم واللقب (اللقب أولًا)
+  - نوع التوظيف (badge ملون: 🟢 دائم، 🟡 متعاقد، 🔵 استخلاف)
+  - المواد (badges بألوانها)
+  - الساعات الأسبوعية
+  - الهاتف
+- [x] أستاذ تجريبي: **بن علي محمد** (دائم، اللغة العربية، 11-30 ساعة)
+
+#### قاعدة البيانات (تحديثات):
+- [x] GRANT + RLS لـ `teacher_subjects`
+- [x] GRANT + RLS لـ `teachers`
+- [x] `GRANT USAGE, SELECT ON ALL SEQUENCES` (احتياطي)
+- [x] `ALTER DEFAULT PRIVILEGES` للـ sequences المستقبلية
+- [x] `teachers.id` له DEFAULT تلقائي
+
+#### Git/GitHub:
+- [x] commits مرفوعة:
+  - `Add Classes management`
+  - `Add Teachers management`
+
+### 🎯 الخطوة التالية:
+- [ ] `EditTeacherForm.tsx` (تعديل/حذف أستاذ)
+- [ ] تحديث `TeachersTab` بزر تعديل
+- [ ] `EditClassForm.tsx` (تعديل/حذف قسم)
+- [ ] تبويبة الإعدادات
+- [ ] ثم **محرّك التوليد** 🧠
+
+### 📝 ملاحظات تقنية:
+- كل جدول جديد = `GRANT` + `POLICY` + (إذا فيه SERIAL/UUID DEFAULT) `GRANT ON SEQUENCES`
+- `teachers.id` كان يحتاج `DEFAULT gen_random_uuid()`
+- `teacher_subjects` المفتاح الأساسي مركب (لا يحتاج id)
+- ترتيب العرض: **اللقب قبل الاسم** (الثقافة الجزائرية)
+- `schoolType` قد يظهر تحذير — سُنستخدمه لاحقًا لفلترة المستويات
+
+### 📁 الملفات الجديدة في هذه الجلسة:
