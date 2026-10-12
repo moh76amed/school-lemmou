@@ -8,15 +8,17 @@ type Subject = {
   color: string | null
 }
 
-type Level = {
-  id: number
-  name: string
-  code: string | null
-  order_index: number
+type Column = {
+  key: string
+  label: string          // الاسم الكامل (للـ title)
+  levelName: string      // مثال: "السنة الأولى"
+  className: string      // مثال: "1" أو "2"
+  classId: number
+  levelOrder: number
+  color?: string
 }
 
 type HoursMap = {
-  // key: `${level_id}-${subject_id}`
   [key: string]: number
 }
 
@@ -27,58 +29,86 @@ type Props = {
 
 export function SubjectHoursTab({ schoolId, schoolType }: Props) {
   const [subjects, setSubjects] = useState<Subject[]>([])
-  const [levels, setLevels] = useState<Level[]>([])
+  const [columns, setColumns] = useState<Column[]>([])
   const [hours, setHours] = useState<HoursMap>({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
 
-  // تحميل البيانات
   useEffect(() => {
     async function load() {
       setLoading(true)
       setError('')
 
-      // 1. المواد
       const { data: subjectsData } = await supabase
         .from('subjects')
         .select('id, name, code, color')
         .eq('school_id', schoolId)
         .order('name')
 
-            // 2. المستويات (مفلترة حسب طور المؤسسة)
-      const { data: levelsData } = await supabase
-        .from('levels')
-        .select('id, name, code, order_index, stage')
-        .eq('stage', schoolType)
-        .order('order_index')
+      const { data: classesData } = await supabase
+        .from('classes')
+        .select('id, name, level_id, levels(name, order_index)')
+        .eq('school_id', schoolId)
 
-      // 3. القيم الحالية
+      // استخراج اسم السنة ورقم الفوج من اسم القسم
+      // مثال: "السنة الأولى ابتدائي 1" → levelName="السنة الأولى ابتدائي", className="1"
+      // مثال: "تحضيري 1" → levelName="تحضيري", className="1"
+      const cols: Column[] = (classesData || [])
+        .map((c: any) => {
+          const fullName = c.name || ''
+          const parts = fullName.trim().split(' ')
+          const lastPart = parts[parts.length - 1]
+          const isNumber = /^\d+$/.test(lastPart)
+
+          const levelName = isNumber ? parts.slice(0, -1).join(' ') : fullName
+          const className = isNumber ? lastPart : ''
+
+          return {
+            key: `c-${c.id}`,
+            label: fullName,
+            levelName,
+            className,
+            classId: c.id,
+            levelOrder: c.levels?.order_index ?? 999,
+          }
+        })
+        .sort((a, b) => {
+          if (a.levelOrder !== b.levelOrder) return a.levelOrder - b.levelOrder
+          return a.label.localeCompare(b.label, 'ar')
+        })
+
       const { data: hoursData } = await supabase
         .from('subject_hours')
-        .select('level_id, subject_id, weekly_hours')
+        .select('class_id, subject_id, weekly_hours')
         .eq('school_id', schoolId)
 
       const map: HoursMap = {}
       for (const h of hoursData || []) {
-        map[`${h.level_id}-${h.subject_id}`] = h.weekly_hours
+        if (h.class_id) {
+          map[`${h.class_id}-${h.subject_id}`] = h.weekly_hours
+        }
       }
 
       setSubjects(subjectsData || [])
-      setLevels(levelsData || [])
+      setColumns(cols)
       setHours(map)
       setLoading(false)
     }
     load()
-  }, [schoolId])
+  }, [schoolId, schoolType])
 
-  function updateHour(levelId: number, subjectId: number, value: number) {
+  function updateHour(classId: number, subjectId: number, value: number) {
     setHours(prev => ({
       ...prev,
-      [`${levelId}-${subjectId}`]: value,
+      [`${classId}-${subjectId}`]: value,
     }))
     setSuccess(false)
+  }
+
+  function getHour(classId: number, subjectId: number): number {
+    return hours[`${classId}-${subjectId}`] ?? 0
   }
 
   async function handleSave() {
@@ -86,19 +116,17 @@ export function SubjectHoursTab({ schoolId, schoolType }: Props) {
     setError('')
     setSuccess(false)
 
-    // بناء قائمة الصفوف للإدراج/التحديث
-    const rows = []
-    for (const level of levels) {
+    const rows: any[] = []
+    for (const col of columns) {
       for (const subject of subjects) {
-        const key = `${level.id}-${subject.id}`
-        const hoursValue = hours[key] ?? 0
-        if (hoursValue > 0) {
+        const value = getHour(col.classId, subject.id)
+        if (value > 0) {
           rows.push({
             school_id: schoolId,
-            level_id: level.id,
+            class_id: col.classId,
             subject_id: subject.id,
-            weekly_hours: hoursValue,
-            session_minutes: 45,  // افتراضي
+            weekly_hours: value,
+            session_minutes: 60,
           })
         }
       }
@@ -110,7 +138,6 @@ export function SubjectHoursTab({ schoolId, schoolType }: Props) {
       return
     }
 
-    // حذف القديم ثم إدراج الجديد (أبسط طريقة)
     const { error: delErr } = await supabase
       .from('subject_hours')
       .delete()
@@ -149,6 +176,18 @@ export function SubjectHoursTab({ schoolId, schoolType }: Props) {
     )
   }
 
+  if (columns.length === 0) {
+    return (
+      <div style={emptyTabStyle}>
+        <div style={{ fontSize: 50, marginBottom: 10 }}>🎓</div>
+        <h3 style={{ margin: 0, color: '#1e293b' }}>لا توجد أقسام</h3>
+        <p style={{ color: '#64748b', marginTop: 8 }}>
+          أضف أقسامًا أولًا من تبويبة "الأقسام"
+        </p>
+      </div>
+    )
+  }
+
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15, flexWrap: 'wrap', gap: 10 }}>
@@ -157,7 +196,7 @@ export function SubjectHoursTab({ schoolId, schoolType }: Props) {
             ⏱️ الحجم الساعي الأسبوعي
           </div>
           <div style={{ color: '#64748b', fontSize: 13, marginTop: 4 }}>
-            أدخل عدد الساعات الأسبوعية لكل مادة في كل مستوى
+            أدخل عدد الساعات لكل مادة في كل قسم
           </div>
         </div>
         <button onClick={handleSave} disabled={saving} style={saveBtnStyle}>
@@ -172,16 +211,12 @@ export function SubjectHoursTab({ schoolId, schoolType }: Props) {
         <table style={gridStyle}>
           <thead>
             <tr>
-              <th style={{ ...thGridStyle, position: 'sticky', right: 0, zIndex: 2, background: '#1e293b', minWidth: 180 }}>
-                المادة
-              </th>
-              {levels.map(level => (
-                <th key={level.id} style={thGridStyle}>
-                  <div style={{ fontWeight: 'bold' }}>{level.name}</div>
-                  {level.code && (
-                    <div style={{ fontSize: 11, opacity: 0.7, marginTop: 2 }}>
-                      {level.code}
-                    </div>
+              <th style={stickySubjectHeader}>المادة</th>
+              {columns.map(col => (
+                <th key={col.key} style={compactThStyle} title={col.label}>
+                  <div style={thLevelStyle}>{col.levelName}</div>
+                  {col.className && (
+                    <div style={thClassStyle}>{col.className}</div>
                   )}
                 </th>
               ))}
@@ -190,35 +225,30 @@ export function SubjectHoursTab({ schoolId, schoolType }: Props) {
           <tbody>
             {subjects.map(subject => (
               <tr key={subject.id}>
-                <td style={{ ...tdGridStyle, position: 'sticky', right: 0, zIndex: 1, background: 'white', fontWeight: 'bold' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{
-                      display: 'inline-block',
-                      width: 12, height: 12,
-                      background: subject.color || '#ccc',
-                      borderRadius: 3,
-                      border: '1px solid #999',
-                    }} />
-                    {subject.name}
-                  </div>
+                <td style={stickySubjectCell}>
+                  <span style={{
+                    display: 'inline-block',
+                    width: 10, height: 10,
+                    background: subject.color || '#ccc',
+                    borderRadius: 2,
+                    border: '1px solid #999',
+                    marginLeft: 4,
+                  }} />
+                  {subject.name}
                 </td>
-                {levels.map(level => {
-                  const key = `${level.id}-${subject.id}`
-                  const value = hours[key] ?? 0
-                  return (
-                    <td key={level.id} style={tdGridStyle}>
-                      <input
-                        type="number"
-                        min={0}
-                        max={20}
-                        value={value === 0 ? '' : value}
-                        placeholder="0"
-                        onChange={(e) => updateHour(level.id, subject.id, Number(e.target.value) || 0)}
-                        style={cellInputStyle}
-                      />
-                    </td>
-                  )
-                })}
+                {columns.map(col => (
+                  <td key={col.key} style={compactTdStyle}>
+                    <input
+                      type="number"
+                      min={0}
+                      max={20}
+                      value={getHour(col.classId, subject.id) || ''}
+                      placeholder="0"
+                      onChange={(e) => updateHour(col.classId, subject.id, Number(e.target.value) || 0)}
+                      style={compactInputStyle}
+                    />
+                  </td>
+                ))}
               </tr>
             ))}
           </tbody>
@@ -269,33 +299,96 @@ const successStyle: React.CSSProperties = {
 const gridStyle: React.CSSProperties = {
   borderCollapse: 'collapse',
   width: '100%',
-  fontSize: 13,
+  fontSize: 11,
+  tableLayout: 'auto',
 }
 
-const thGridStyle: React.CSSProperties = {
+// رأس عمود المادة
+const stickySubjectHeader: React.CSSProperties = {
+  position: 'sticky',
+  right: 0,
+  zIndex: 2,
   background: '#1e293b',
   color: 'white',
-  padding: '10px 8px',
-  textAlign: 'center',
+  padding: '6px 8px',
+  textAlign: 'right',
   fontSize: 12,
   fontWeight: 'bold',
   border: '1px solid #334155',
-  minWidth: 90,
+  minWidth: 120,
+  maxWidth: 140,
+  whiteSpace: 'nowrap',
 }
 
-const tdGridStyle: React.CSSProperties = {
-  border: '1px solid #e2e8f0',
-  padding: 4,
+// رأس عمود القسم (يحتوي على سطرين)
+const compactThStyle: React.CSSProperties = {
+  background: '#1e293b',
+  color: 'white',
+  padding: '4px 2px',
   textAlign: 'center',
-  fontSize: 13,
+  fontSize: 10,
+  fontWeight: 'bold',
+  border: '1px solid #334155',
+  minWidth: 55,
+  maxWidth: 70,
+  width: 60,
+  verticalAlign: 'middle',
 }
 
-const cellInputStyle: React.CSSProperties = {
+// سطر اسم السنة
+const thLevelStyle: React.CSSProperties = {
+  fontSize: 10,
+  lineHeight: 1.3,
+  whiteSpace: 'normal',
+  wordBreak: 'break-word',
+  textAlign: 'center',
+}
+
+// سطر رقم الفوج
+const thClassStyle: React.CSSProperties = {
+  fontSize: 13,
+  fontWeight: 'bold',
+  marginTop: 2,
+  color: '#FBBF24',
+  lineHeight: 1,
+}
+
+// خلية المادة
+const stickySubjectCell: React.CSSProperties = {
+  position: 'sticky',
+  right: 0,
+  zIndex: 1,
+  background: 'white',
+  fontWeight: 'bold',
+  padding: '4px 8px',
+  textAlign: 'right',
+  fontSize: 11,
+  border: '1px solid #e2e8f0',
+  minWidth: 120,
+  maxWidth: 140,
+  whiteSpace: 'nowrap',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+}
+
+// خلية عادية
+const compactTdStyle: React.CSSProperties = {
+  border: '1px solid #e2e8f0',
+  padding: 1,
+  textAlign: 'center',
+  fontSize: 11,
+  minWidth: 55,
+  maxWidth: 70,
+  width: 60,
+}
+
+// input ضيق
+const compactInputStyle: React.CSSProperties = {
   width: '100%',
-  padding: 6,
-  fontSize: 14,
+  padding: '4px 2px',
+  fontSize: 12,
   border: '1px solid #cbd5e1',
-  borderRadius: 4,
+  borderRadius: 3,
   textAlign: 'center',
   fontFamily: 'inherit',
   boxSizing: 'border-box',
