@@ -106,12 +106,14 @@ export function SchoolDataPage() {
             >
               🎓 الأقسام
             </button>
-                        <button
-              onClick={() => setActiveTab('tracks')}
-              style={activeTab === 'tracks' ? { ...tabStyle, ...tabActiveStyle } : tabStyle}
-            >
-              🎯 الشعب
-            </button>
+                {selectedSchool?.school_type === 'secondary' && (
+              <button
+                onClick={() => setActiveTab('tracks')}
+                style={activeTab === 'tracks' ? { ...tabStyle, ...tabActiveStyle } : tabStyle}
+              >
+                🎯 الشعب
+              </button>
+            )}
             <button
               onClick={() => setActiveTab('teachers')}
               style={activeTab === 'teachers' ? { ...tabStyle, ...tabActiveStyle } : tabStyle}
@@ -149,7 +151,7 @@ export function SchoolDataPage() {
                 schoolType={selectedSchool.school_type}
               />
             )}
-                        {activeTab === 'tracks' && (
+              {activeTab === 'tracks' && selectedSchool?.school_type === 'secondary' && (
               <TracksTab schoolId={selectedSchoolId} />
             )}
             {activeTab === 'teachers' && (
