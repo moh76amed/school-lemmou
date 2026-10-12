@@ -22,7 +22,6 @@ type Subject = {
   name: string
   code: string | null
   color: string | null
-  stage: string | null
   school_id: string | null
 }
 
@@ -259,7 +258,6 @@ function SubjectsTab({ schoolId }: { schoolId: string }) {
             <th style={thStyle}>اللون</th>
             <th style={thStyle}>الاسم</th>
             <th style={thStyle}>الرمز</th>
-            <th style={thStyle}>الطور</th>
             <th style={thStyle}>إجراءات</th>
           </tr>
         </thead>
@@ -277,7 +275,6 @@ function SubjectsTab({ schoolId }: { schoolId: string }) {
               </td>
               <td style={tdStyle}>{s.name}</td>
               <td style={tdStyle}>{s.code || '—'}</td>
-              <td style={tdStyle}>{s.stage || '—'}</td>
               <td style={tdStyle}>
                 <button
                   onClick={() => setEditingSubject(s)}

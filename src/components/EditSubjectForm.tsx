@@ -6,7 +6,6 @@ type Subject = {
   name: string
   code: string | null
   color: string | null
-  stage: string | null
   school_id: string | null
 }
 
@@ -21,7 +20,7 @@ export function EditSubjectForm({ subject, onSaved, onCancel, onDeleted }: Props
   const [name, setName] = useState(subject.name)
   const [code, setCode] = useState(subject.code || '')
   const [color, setColor] = useState(subject.color || '#3B82F6')
-  const [stage, setStage] = useState(subject.stage || 'primary')
+
 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -43,7 +42,7 @@ export function EditSubjectForm({ subject, onSaved, onCancel, onDeleted }: Props
         name: name.trim(),
         code: code.trim() || null,
         color,
-        stage,
+       
       })
       .eq('id', subject.id)
 
@@ -113,19 +112,6 @@ export function EditSubjectForm({ subject, onSaved, onCancel, onDeleted }: Props
               />
               <span style={{ fontFamily: 'monospace', fontSize: 14 }}>{color}</span>
             </div>
-          </label>
-
-          <label style={labelStyle}>
-            الطور
-            <select
-              value={stage}
-              onChange={(e) => setStage(e.target.value)}
-              style={inputStyle}
-            >
-              <option value="primary">📚 ابتدائي</option>
-              <option value="middle">🎓 متوسط</option>
-              <option value="secondary">🏛️ ثانوي</option>
-            </select>
           </label>
 
           {error && <div style={errorStyle}>{error}</div>}

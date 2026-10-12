@@ -4,79 +4,78 @@ import { supabase } from '../lib/supabase'
 // قاعدة الاقتراحات: اسم المادة → (الرمز، اللون)
 const SUBJECT_SUGGESTIONS: { [key: string]: { code: string; color: string } } = {
   // اللغات
-  'اللغة العربية':        { code: 'ARB',  color: '#3B82F6' },
-  'اللغة الفرنسية':       { code: 'FR',   color: '#EC4899' },
-  'اللغة الإنجليزية':     { code: 'EN',   color: '#6366F1' },
-  'اللغة الأمازيغية':     { code: 'TAM',  color: '#8B5CF6' },
+  'لغة عربية':        { code: 'ARB',  color: '#3B82F6' },
+  'لغة فرنسية':       { code: 'FR',   color: '#EC4899' },
+  'لغة إنجليزية':     { code: 'EN',   color: '#6366F1' },
+  'لغة أمازيغية':     { code: 'TAM',  color: '#8B5CF6' },
   
   // الرياضيات والعلوم
-  'الرياضيات':            { code: 'MATH', color: '#10B981' },
-  'الفيزياء':              { code: 'PHY',  color: '#0EA5E9' },
-  'العلوم الفيزيائية':    { code: 'PHY',  color: '#0EA5E9' },
-  'العلوم الطبيعية':      { code: 'SVT',  color: '#06B6D4' },
+  'رياضيات':            { code: 'MATH', color: '#10B981' },
+  'فيزياء':              { code: 'PHY',  color: '#0EA5E9' },
+  'علوم فيزيائية':    { code: 'PHY',  color: '#0EA5E9' },
+  'علوم طبيعية':      { code: 'SVT',  color: '#06B6D4' },
   'علوم الطبيعة والحياة': { code: 'SVT',  color: '#06B6D4' },
-  'العلوم':                { code: 'SCI',  color: '#14B8A6' },
+  'علوم':                { code: 'SCI',  color: '#14B8A6' },
   
   // المواد الإسلامية والاجتماعية
-  'التربية الإسلامية':    { code: 'ISL',  color: '#8B5CF6' },
-  'العلوم الإسلامية':     { code: 'ISL',  color: '#8B5CF6' },
-  'التربية المدنية':      { code: 'CIV',  color: '#F59E0B' },
-  'التاريخ والجغرافيا':   { code: 'HG',   color: '#EF4444' },
-  'التاريخ':              { code: 'HIST', color: '#DC2626' },
-  'الجغرافيا':            { code: 'GEO',  color: '#F97316' },
-  'الفلسفة':              { code: 'PHIL', color: '#7C3AED' },
-  'العلوم الاجتماعية':    { code: 'SOC',  color: '#0891B2' },
+  'تربية إسلامية':    { code: 'ISL',  color: '#8B5CF6' },
+  'علوم إسلامية':     { code: 'ISL',  color: '#8B5CF6' },
+  'تربية مدنية':      { code: 'CIV',  color: '#F59E0B' },
+  'تاريخ وجغرافيا':   { code: 'HG',   color: '#EF4444' },
+  'تاريخ':              { code: 'HIST', color: '#DC2626' },
+  'جغرافيا':            { code: 'GEO',  color: '#F97316' },
+  'فلسفة':              { code: 'PHIL', color: '#7C3AED' },
+  'علوم إجتماعية':    { code: 'SOC',  color: '#0891B2' },
   
   // المواد الفنية والبدنية
-  'التربية الفنية':       { code: 'ART',  color: '#F97316' },
-  'التربية التشكيلية':    { code: 'ART',  color: '#F97316' },
-  'التربية الموسيقية':    { code: 'MUS',  color: '#A855F7' },
-  'التربية البدنية':      { code: 'SPO',  color: '#84CC16' },
-  'التربية الرياضية':     { code: 'SPO',  color: '#84CC16' },
+  'تربية فنية':       { code: 'ART',  color: '#F97316' },
+  'تربية تشكيلية':    { code: 'ART',  color: '#F97316' },
+  'تربية موسيقية':    { code: 'MUS',  color: '#A855F7' },
+  'تربية بدنية':      { code: 'SPO',  color: '#84CC16' },
+  'تربية رياضية':     { code: 'SPO',  color: '#84CC16' },
   
   // المواد التكنولوجية
-  'التربية التكنولوجية':  { code: 'TECH', color: '#14B8A6' },
-  'الإعلام الآلي':        { code: 'INFO', color: '#0284C7' },
-  'التكنولوجيا':          { code: 'TECH', color: '#14B8A6' },
-  'الهندسة':              { code: 'ENG',  color: '#0369A1' },
+  'تكنولوجيا':  { code: 'TECH', color: '#14B8A6' },
+  'إعلام آلي':        { code: 'INFO', color: '#0284C7' },
+  'هندسة':              { code: 'ENG',  color: '#0369A1' },
   
   // الاقتصاد والتسيير
-  'التسيير والاقتصاد':    { code: 'ECO',  color: '#059669' },
-  'الاقتصاد':             { code: 'ECO',  color: '#059669' },
-  'التسيير المحاسبي':     { code: 'GEST', color: '#047857' },
+  'تسيير وإقتصاد':    { code: 'ECO',  color: '#059669' },
+  'إقتصاد':             { code: 'ECO',  color: '#059669' },
+  'ت محاسبي':     { code: 'GEST', color: '#047857' },
   
   // مواد الطور التحضيري
-  'التربية التحضيرية':    { code: 'PRE',  color: '#FBBF24' },
-  'الأشغال التطبيقية':    { code: 'TP',   color: '#78716C' },
+  'تربية تحضيرية':    { code: 'PRE',  color: '#FBBF24' },
+  'أشغال تطبيقية':    { code: 'TP',   color: '#78716C' },
 
     // السوروبان والحساب الذهني
-  'السوروبان':                { code: 'SORO', color: '#06B6D4' },
+  'سوروبان':                { code: 'SORO', color: '#06B6D4' },
   'الحساب الذهني':            { code: 'MATH-M', color: '#0EA5E9' },
   
   // الأشغال اليدوية والفنية
-  'الأشغال اليدوية':          { code: 'MAN',  color: '#F97316' },
-  'الرسم':                    { code: 'DES',  color: '#EC4899' },
-  'الخط العربي':              { code: 'CALL', color: '#A16207' },
-  'المسرح':                   { code: 'THEA', color: '#9333EA' },
+  'أشغال يدوية':          { code: 'MAN',  color: '#F97316' },
+  'رسم':                    { code: 'DES',  color: '#EC4899' },
+  'خط عربي':              { code: 'CALL', color: '#A16207' },
+  'مسرح':                   { code: 'THEA', color: '#9333EA' },
   
   // لغات إضافية
-  'اللغة الإسبانية':          { code: 'ESP',  color: '#DC2626' },
-  'اللغة الألمانية':          { code: 'DEU',  color: '#525252' },
-  'اللغة الإيطالية':          { code: 'ITA',  color: '#16A34A' },
-  'اللغة التركية':            { code: 'TUR',  color: '#B91C1C' },
-  'اللغة الروسية':            { code: 'RUS',  color: '#1D4ED8' },
-  'اللغة الصينية':            { code: 'CHI',  color: '#DC2626' },
+  'لغة إسبانية':          { code: 'ESP',  color: '#DC2626' },
+  'لغة ألمانية':          { code: 'DEU',  color: '#525252' },
+  'لغة إيطالية':          { code: 'ITA',  color: '#16A34A' },
+  'لغة تركية':            { code: 'TUR',  color: '#B91C1C' },
+  'لغة روسية':            { code: 'RUS',  color: '#1D4ED8' },
+  'لغة صينية':            { code: 'CHI',  color: '#DC2626' },
     
   // مواد إضافية أخرى
-  'التربية المرورية':         { code: 'ROAD', color: '#EAB308' },
-  'التربية الصحية':           { code: 'HEAL', color: '#10B981' },
-  'التربية البيئية':          { code: 'ENV',  color: '#22C55E' },
-  'التربية الأسرية':          { code: 'FAM',  color: '#F472B6' },
-  'المطالعة':                 { code: 'READ', color: '#3B82F6' },
-  'المكتبة':                  { code: 'LIB',  color: '#0EA5E9' },
-  'الأنترنت':                 { code: 'NET',  color: '#06B6D4' },
-  'التربية البدنية والرياضية': { code: 'SPO',  color: '#84CC16' },
-  'الرياضة':                  { code: 'SPO',  color: '#84CC16' },
+  'تربية مرورية':         { code: 'ROAD', color: '#EAB308' },
+  'تربية صحية':           { code: 'HEAL', color: '#10B981' },
+  'تربية بيئية':          { code: 'ENV',  color: '#22C55E' },
+  'تربية أسرية':          { code: 'FAM',  color: '#F472B6' },
+  'مطالعة':                 { code: 'READ', color: '#3B82F6' },
+  'مكتبة':                  { code: 'LIB',  color: '#0EA5E9' },
+  'أنترنت':                 { code: 'NET',  color: '#06B6D4' },
+  'تربية بدنية ورياضية': { code: 'SPO',  color: '#84CC16' },
+  'رياضة':                  { code: 'SPO',  color: '#84CC16' },
 }
 
 type Props = {
