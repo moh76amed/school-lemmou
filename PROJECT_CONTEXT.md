@@ -363,3 +363,60 @@ dir *.md             # عرض ملفات markdown
 - `subject_hours` يعتمد الآن على **`class_id`** فقط
 - البيانات القديمة (بـ `level_id`) لن تظهر — تحتاج إعادة إدخال
 - كل قسم له **حجم ساعي مستقل** (مرونة كاملة)
+
+
+## 📅 جلسة 12/10/2026 (الجزء الثاني)
+
+### ✅ ما أُنجز:
+
+#### إعادة تصميم `SubjectHoursTab.tsx`:
+- [x] **تحويل من مستوى → قسم:**
+  - قبل: عمود لكل مستوى (1AP، 2AP، ...)
+  - بعد: عمود لكل **قسم** (السنة الأولى 1، السنة الأولى 2، ...)
+- [x] **رأس الجدول في سطرين:**
+  - السطر 1: اسم السنة/الشعبة (10px، عادي)
+  - السطر 2: رقم الفوج (13px، **أصفر `#FBBF24`**، bold)
+- [x] **عرض ضيق:**
+  - الأعمدة: 60px (بدل 90px)
+  - عمود المادة: 120-140px (بدل 180px) + sticky
+- [x] **يظهر في الشاشة بدون تمرير:**
+  - 8 أقسام (ابتدائي — مخرف عمر) ✅
+  - 4 أقسام (متوسط — الأمير عبد القادر) ✅
+  - 10+ شعب (ثانوي — العباقرة) ✅
+
+#### تحديث `index.html`:
+- [x] العنوان: `SchoolLemmou — نظام تسيير المؤسسات التربوية`
+- [x] `lang="ar"` + `dir="rtl"`
+- [x] SEO: `description`, `keywords`, `author`
+- [x] Open Graph: `og:title`, `og:description`, `og:type`
+
+#### تحديث قاعدة البيانات:
+- [x] `subject_hours.class_id` مُضاف (integer, FK to classes)
+- [x] فهرس `idx_subject_hours_class`
+- [x] UNIQUE constraint جديد: `(school_id, class_id, subject_id)`
+- [x] `level_id` و `track_id` **يبقيان موجودين** (لكن لا يُستخدمان في الكود الجديد)
+
+#### Git/GitHub:
+- [x] commits مرفوعة:
+  - `Add smart suggestions for subjects`
+  - `Remove stage column and add 15 secondary subjects`
+  - `Show Tracks tab only for secondary schools`
+  - `Rewrite SubjectHoursTab with per-class columns and compact layout`
+  - `Update index.html with new title and SEO metadata`
+
+### 🎯 الخطوة التالية:
+- [ ] **محرّك التوليد** 🧠
+  - `src/engine/types.ts` — الأنواع
+  - `src/engine/loader.ts` — تحميل البيانات
+  - `src/engine/scheduler.ts` — الخوارزمية (Backtracking)
+  - `src/engine/generator.ts` — الواجهة الرئيسية
+  - `src/components/GeneratePage.tsx` — زر التوليد + المعاينة
+
+### 📝 ملاحظات مهمة:
+- **`subject_hours`** يعتمد الآن على **`class_id`** فقط
+- البيانات القديمة (المخزنة بـ `level_id`) **لن تظهر** — تحتاج إعادة إدخال
+- كل قسم له **حجم ساعي مستقل** (مرونة كاملة)
+- `sticky columns` تعمل عند التمرير الأفقي
+- رأس عمود القسم **مقروء في سطرين** دائماً
+
+### 📁 الملفات المُحدَّثة في هذه الجلسة:
