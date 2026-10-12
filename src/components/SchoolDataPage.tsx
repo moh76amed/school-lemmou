@@ -141,11 +141,8 @@ export function SchoolDataPage() {
 
           {/* محتوى التبويبة */}
           <div style={tabContentStyle}>
-                        {activeTab === 'subjects' && selectedSchool && (
-              <SubjectsTab 
-                schoolId={selectedSchoolId} 
-                schoolStage={selectedSchool.school_type}
-              />
+                           {activeTab === 'subjects' && (
+              <SubjectsTab schoolId={selectedSchoolId} />
             )}
                             {activeTab === 'classes' && selectedSchool && (
               <ClassesTab 
@@ -179,7 +176,7 @@ export function SchoolDataPage() {
 // ============================================================
 // تبويبة المواد (Subjects)
 // ============================================================
-function SubjectsTab({ schoolId, schoolStage }: { schoolId: string; schoolStage: string }) {
+function SubjectsTab({ schoolId }: { schoolId: string }) {
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -210,14 +207,36 @@ function SubjectsTab({ schoolId, schoolStage }: { schoolId: string; schoolStage:
   if (loading) return <p style={{ color: '#64748b' }}>جاري التحميل...</p>
   if (error) return <div style={errorStyle}>{error}</div>
 
-  if (subjects.length === 0) {
+    if (subjects.length === 0) {
     return (
-      <div style={emptyTabStyle}>
-        <div style={{ fontSize: 50, marginBottom: 10 }}>📚</div>
-        <h3 style={{ margin: 0, color: '#1e293b' }}>لا توجد مواد بعد</h3>
-        <p style={{ color: '#64748b', marginTop: 8 }}>
-          ابدأ بإضافة أول مادة لهذه المؤسسة
-        </p>
+      <div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
+          <div style={{ color: '#64748b', fontSize: 14 }}>
+            عدد المواد: <strong>0</strong>
+          </div>
+          <button onClick={() => setShowAddForm(true)} style={addSubjectBtnStyle}>
+            ➕ إضافة مادة
+          </button>
+        </div>
+
+        <div style={emptyTabStyle}>
+          <div style={{ fontSize: 50, marginBottom: 10 }}>📚</div>
+          <h3 style={{ margin: 0, color: '#1e293b' }}>لا توجد مواد بعد</h3>
+          <p style={{ color: '#64748b', marginTop: 8 }}>
+            ابدأ بإضافة أول مادة لهذه المؤسسة
+          </p>
+        </div>
+
+        {showAddForm && (
+          <AddSubjectForm
+            schoolId={schoolId}
+            onSaved={() => {
+              setShowAddForm(false)
+              loadSubjects()
+            }}
+            onCancel={() => setShowAddForm(false)}
+          />
+        )}
       </div>
     )
   }
@@ -273,10 +292,9 @@ function SubjectsTab({ schoolId, schoolStage }: { schoolId: string; schoolStage:
         </tbody>
       </table>
       
-      {showAddForm && (
+            {showAddForm && (
         <AddSubjectForm
           schoolId={schoolId}
-          schoolStage={schoolStage}
           onSaved={() => {
             setShowAddForm(false)
             loadSubjects()
