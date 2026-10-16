@@ -10,15 +10,14 @@ type Subject = {
 
 type Column = {
   key: string
-  label: string          // الاسم الكامل (للـ title)
-  levelName: string      // مثال: "السنة الأولى"
-  className: string      // مثال: "1" أو "2"
+  label: string
+  levelName: string
+  className: string
   classId: number
   levelOrder: number
-  color?: string
 }
 
-type HoursMap = {
+type MinutesMap = {
   [key: string]: number
 }
 
@@ -27,10 +26,43 @@ type Props = {
   schoolType: string
 }
 
+// دقائق → نص HH:MM (مثال: 1365 → "22:45", 300 → "5:00", 45 → "0:45")
+function minutesToHM(minutes: number): string {
+  if (minutes === 0) return ''
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  return `${h}:${m.toString().padStart(2, '0')}`
+}
+
+// نص HH:MM → دقائق
+// يقبل: "5" → 300، "5:00" → 300، "4:30" → 270، "22:45" → 1365
+function hmToMinutes(input: string): number {
+  const trimmed = input.trim()
+  if (trimmed === '') return 0
+
+  // إذا كان رقمًا فقط (مثل "5" أو "5.5")
+  if (/^\d+(\.\d+)?$/.test(trimmed)) {
+    const hours = parseFloat(trimmed)
+    return Math.round(hours * 60)
+  }
+
+  // إذا كان بصيغة H:MM أو HH:MM
+  const match = trimmed.match(/^(\d{1,2}):(\d{1,2})$/)
+  if (match) {
+    const h = parseInt(match[1], 10)
+    const m = parseInt(match[2], 10)
+    if (m >= 60) return -1 // خطأ
+    return h * 60 + m
+  }
+
+  return -1 // خطأ في الصيغة
+}
+
 export function SubjectHoursTab({ schoolId, schoolType }: Props) {
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [columns, setColumns] = useState<Column[]>([])
-  const [hours, setHours] = useState<HoursMap>({})
+  const [minutes, setMinutes] = useState<MinutesMap>({})
+  const [inputs, setInputs] = useState<{ [key: string]: string }>({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -52,19 +84,14 @@ export function SubjectHoursTab({ schoolId, schoolType }: Props) {
         .select('id, name, level_id, levels(name, order_index)')
         .eq('school_id', schoolId)
 
-      // استخراج اسم السنة ورقم الفوج من اسم القسم
-      // مثال: "السنة الأولى ابتدائي 1" → levelName="السنة الأولى ابتدائي", className="1"
-      // مثال: "تحضيري 1" → levelName="تحضيري", className="1"
       const cols: Column[] = (classesData || [])
         .map((c: any) => {
           const fullName = c.name || ''
           const parts = fullName.trim().split(' ')
           const lastPart = parts[parts.length - 1]
           const isNumber = /^\d+$/.test(lastPart)
-
           const levelName = isNumber ? parts.slice(0, -1).join(' ') : fullName
           const className = isNumber ? lastPart : ''
-
           return {
             key: `c-${c.id}`,
             label: fullName,
@@ -81,34 +108,54 @@ export function SubjectHoursTab({ schoolId, schoolType }: Props) {
 
       const { data: hoursData } = await supabase
         .from('subject_hours')
-        .select('class_id, subject_id, weekly_hours')
+        .select('class_id, subject_id, weekly_minutes')
         .eq('school_id', schoolId)
 
-      const map: HoursMap = {}
+      const map: MinutesMap = {}
+      const inputsMap: { [key: string]: string } = {}
       for (const h of hoursData || []) {
-        if (h.class_id) {
-          map[`${h.class_id}-${h.subject_id}`] = h.weekly_hours
+        if (h.class_id && h.weekly_minutes) {
+          const key = `${h.class_id}-${h.subject_id}`
+          map[key] = h.weekly_minutes
+          inputsMap[key] = minutesToHM(h.weekly_minutes)
         }
       }
 
       setSubjects(subjectsData || [])
       setColumns(cols)
-      setHours(map)
+      setMinutes(map)
+      setInputs(inputsMap)
       setLoading(false)
     }
     load()
   }, [schoolId, schoolType])
 
-  function updateHour(classId: number, subjectId: number, value: number) {
-    setHours(prev => ({
-      ...prev,
-      [`${classId}-${subjectId}`]: value,
-    }))
+  function handleInputChange(classId: number, subjectId: number, value: string) {
+    const key = `${classId}-${subjectId}`
+    setInputs(prev => ({ ...prev, [key]: value }))
+
+    const parsed = hmToMinutes(value)
+    if (parsed >= 0) {
+      setMinutes(prev => ({ ...prev, [key]: parsed }))
+    }
     setSuccess(false)
   }
 
-  function getHour(classId: number, subjectId: number): number {
-    return hours[`${classId}-${subjectId}`] ?? 0
+  function handleInputBlur(classId: number, subjectId: number) {
+    const key = `${classId}-${subjectId}`
+    const value = inputs[key] || ''
+    const parsed = hmToMinutes(value)
+
+    if (parsed < 0) {
+      // صيغة خاطئة — أعد القيمة الأصلية
+      const original = minutes[key] ?? 0
+      setInputs(prev => ({ ...prev, [key]: minutesToHM(original) }))
+      return
+    }
+
+    // صيغة صحيحة — وحّد العرض
+    setInputs(prev => ({ ...prev, [key]: minutesToHM(parsed) }))
+    setMinutes(prev => ({ ...prev, [key]: parsed }))
   }
 
   async function handleSave() {
@@ -116,16 +163,32 @@ export function SubjectHoursTab({ schoolId, schoolType }: Props) {
     setError('')
     setSuccess(false)
 
+    // تحقق من كل الحقول
+    for (const col of columns) {
+      for (const subject of subjects) {
+        const key = `${col.classId}-${subject.id}`
+        const inputVal = inputs[key]
+        if (inputVal && inputVal.trim() !== '') {
+          const parsed = hmToMinutes(inputVal)
+          if (parsed < 0) {
+            setSaving(false)
+            setError(`صيغة خاطئة في "${subject.name}" / "${col.label}": "${inputVal}". استخدم مثل: 5 أو 4:30 أو 22:45`)
+            return
+          }
+        }
+      }
+    }
+
     const rows: any[] = []
     for (const col of columns) {
       for (const subject of subjects) {
-        const value = getHour(col.classId, subject.id)
+        const value = minutes[`${col.classId}-${subject.id}`] ?? 0
         if (value > 0) {
           rows.push({
             school_id: schoolId,
             class_id: col.classId,
             subject_id: subject.id,
-            weekly_hours: value,
+            weekly_minutes: value,
             session_minutes: 60,
           })
         }
@@ -134,7 +197,7 @@ export function SubjectHoursTab({ schoolId, schoolType }: Props) {
 
     if (rows.length === 0) {
       setSaving(false)
-      setError('يجب إدخال ساعات لمادة واحدة على الأقل')
+      setError('يجب إدخال وقت لمادة واحدة على الأقل')
       return
     }
 
@@ -196,7 +259,7 @@ export function SubjectHoursTab({ schoolId, schoolType }: Props) {
             ⏱️ الحجم الساعي الأسبوعي
           </div>
           <div style={{ color: '#64748b', fontSize: 13, marginTop: 4 }}>
-            أدخل عدد الساعات لكل مادة في كل قسم
+            أدخل الوقت بالصيغة: <strong>س:دد</strong> (مثال: <code>5:00</code>، <code>4:30</code>، <code>22:45</code>) أو رقم فقط (<code>5</code> = 5 ساعات)
           </div>
         </div>
         <button onClick={handleSave} disabled={saving} style={saveBtnStyle}>
@@ -236,22 +299,43 @@ export function SubjectHoursTab({ schoolId, schoolType }: Props) {
                   }} />
                   {subject.name}
                 </td>
-                {columns.map(col => (
-                  <td key={col.key} style={compactTdStyle}>
-                    <input
-                      type="number"
-                      min={0}
-                      max={60}
-                      step={0.25}
-                      value={getHour(col.classId, subject.id) || ''}
-                      placeholder="0"
-                      onChange={(e) => updateHour(col.classId, subject.id, Number(e.target.value) || 0)}
-                      style={compactInputStyle}
-                    />
-                  </td>
-                ))}
+                {columns.map(col => {
+                  const key = `${col.classId}-${subject.id}`
+                  const inputValue = inputs[key] || ''
+                  return (
+                    <td key={col.key} style={compactTdStyle}>
+                      <input
+                        type="text"
+                        value={inputValue}
+                        placeholder="0"
+                        onChange={(e) => handleInputChange(col.classId, subject.id, e.target.value)}
+                        onBlur={() => handleInputBlur(col.classId, subject.id)}
+                        style={compactInputStyle}
+                        dir="ltr"
+                      />
+                    </td>
+                  )
+                })}
               </tr>
             ))}
+                                {/* صف المجموع */}
+            <tr style={{ background: '#f1f5f9', fontWeight: 'bold' }}>
+              <td style={totalStickyCellStyle}>
+                ⏱️ المجموع
+              </td>
+              {columns.map(col => {
+                let totalMinutes = 0
+                for (const subject of subjects) {
+                  totalMinutes += minutes[`${col.classId}-${subject.id}`] ?? 0
+                }
+                const totalText = minutesToHM(totalMinutes)
+                return (
+                  <td key={col.key} style={totalTdStyle}>
+                    {totalText || '0:00'}
+                  </td>
+                )
+              })}
+            </tr>
           </tbody>
         </table>
       </div>
@@ -286,6 +370,7 @@ const errorStyle: React.CSSProperties = {
   borderRadius: 6,
   fontSize: 13,
   marginBottom: 10,
+  whiteSpace: 'pre-line',
 }
 
 const successStyle: React.CSSProperties = {
@@ -301,10 +386,8 @@ const gridStyle: React.CSSProperties = {
   borderCollapse: 'collapse',
   width: '100%',
   fontSize: 11,
-  tableLayout: 'auto',
 }
 
-// رأس عمود المادة
 const stickySubjectHeader: React.CSSProperties = {
   position: 'sticky',
   right: 0,
@@ -321,7 +404,6 @@ const stickySubjectHeader: React.CSSProperties = {
   whiteSpace: 'nowrap',
 }
 
-// رأس عمود القسم (يحتوي على سطرين)
 const compactThStyle: React.CSSProperties = {
   background: '#1e293b',
   color: 'white',
@@ -330,13 +412,12 @@ const compactThStyle: React.CSSProperties = {
   fontSize: 10,
   fontWeight: 'bold',
   border: '1px solid #334155',
-  minWidth: 55,
-  maxWidth: 70,
-  width: 60,
+  minWidth: 65,
+  maxWidth: 80,
+  width: 70,
   verticalAlign: 'middle',
 }
 
-// سطر اسم السنة
 const thLevelStyle: React.CSSProperties = {
   fontSize: 10,
   lineHeight: 1.3,
@@ -345,7 +426,6 @@ const thLevelStyle: React.CSSProperties = {
   textAlign: 'center',
 }
 
-// سطر رقم الفوج
 const thClassStyle: React.CSSProperties = {
   fontSize: 13,
   fontWeight: 'bold',
@@ -354,7 +434,6 @@ const thClassStyle: React.CSSProperties = {
   lineHeight: 1,
 }
 
-// خلية المادة
 const stickySubjectCell: React.CSSProperties = {
   position: 'sticky',
   right: 0,
@@ -372,25 +451,51 @@ const stickySubjectCell: React.CSSProperties = {
   textOverflow: 'ellipsis',
 }
 
-// خلية عادية
 const compactTdStyle: React.CSSProperties = {
   border: '1px solid #e2e8f0',
   padding: 1,
   textAlign: 'center',
   fontSize: 11,
-  minWidth: 55,
-  maxWidth: 70,
-  width: 60,
+  minWidth: 65,
+  maxWidth: 80,
+  width: 70,
 }
 
-// input ضيق
 const compactInputStyle: React.CSSProperties = {
   width: '100%',
-  padding: '4px 2px',
+  padding: '4px 3px',
   fontSize: 12,
   border: '1px solid #cbd5e1',
   borderRadius: 3,
   textAlign: 'center',
   fontFamily: 'inherit',
   boxSizing: 'border-box',
+}
+const totalStickyCellStyle: React.CSSProperties = {
+  position: 'sticky',
+  right: 0,
+  zIndex: 1,
+  background: '#f1f5f9',
+  fontWeight: 'bold',
+  padding: '6px 8px',
+  textAlign: 'right',
+  fontSize: 12,
+  border: '1px solid #cbd5e1',
+  minWidth: 120,
+  maxWidth: 140,
+  whiteSpace: 'nowrap',
+  color: '#1e40af',
+}
+
+const totalTdStyle: React.CSSProperties = {
+  border: '1px solid #cbd5e1',
+  padding: '6px 3px',
+  textAlign: 'center',
+  fontSize: 12,
+  fontWeight: 'bold',
+  color: '#1e40af',
+  background: '#f1f5f9',
+  minWidth: 65,
+  maxWidth: 80,
+  width: 70,
 }
