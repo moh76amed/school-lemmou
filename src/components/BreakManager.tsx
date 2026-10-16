@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 type BreakGroup = {
   id: number
   name: string
-  day_of_week: number | null
+  days: number[]
   start_slot: number
   end_slot: number
   break_type: 'break' | 'lunch'
@@ -18,7 +18,6 @@ type ClassRow = {
 
 const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس']
 
-// 38 خانة من 08:00 إلى 17:30
 const TIME_SLOTS = Array.from({ length: 38 }, (_, i) => {
   const startMin = 8 * 60 + i * 15
   const fmt = (m: number) =>
@@ -49,11 +48,10 @@ export function BreakManager({ schoolId }: Props) {
     setLoading(true)
     setError('')
 
-    // 1. الفسح
     const { data: breaksData, error: brErr } = await supabase
       .from('break_groups')
       .select(`
-        id, name, day_of_week, start_slot, end_slot, break_type,
+        id, name, days, start_slot, end_slot, break_type,
         break_group_classes(class_id)
       `)
       .eq('school_id', schoolId)
@@ -65,14 +63,23 @@ export function BreakManager({ schoolId }: Props) {
       return
     }
 
-    // 2. الأقسام
     const { data: classesData } = await supabase
       .from('classes')
       .select('id, name')
       .eq('school_id', schoolId)
       .order('name')
 
-    setBreaks((breaksData as any) || [])
+    const breaksArr: BreakGroup[] = (breaksData || []).map((b: any) => ({
+      id: b.id,
+      name: b.name,
+      days: Array.isArray(b.days) ? b.days : [],
+      start_slot: b.start_slot,
+      end_slot: b.end_slot,
+      break_type: b.break_type,
+      break_group_classes: b.break_group_classes,
+    }))
+
+    setBreaks(breaksArr)
     setClasses(classesData || [])
     setLoading(false)
   }
@@ -114,7 +121,7 @@ export function BreakManager({ schoolId }: Props) {
             <tr>
               <th style={thStyle}>النوع</th>
               <th style={thStyle}>الاسم</th>
-              <th style={thStyle}>اليوم</th>
+              <th style={thStyle}>الأيام</th>
               <th style={thStyle}>الوقت</th>
               <th style={thStyle}>المدة</th>
               <th style={thStyle}>الأقسام</th>
@@ -137,10 +144,14 @@ export function BreakManager({ schoolId }: Props) {
                   </td>
                   <td style={tdStyle}><strong>{b.name}</strong></td>
                   <td style={tdStyle}>
-                    {b.day_of_week === null ? (
-                      <span style={{ color: '#64748b', fontSize: 12 }}>كل الأيام</span>
+                    {b.days.length === 0 ? (
+                      <span style={allDaysBadgeStyle}>كل الأيام</span>
+                    ) : b.days.length === 1 ? (
+                      <span style={{ fontSize: 12 }}>{DAYS[b.days[0]]}</span>
                     ) : (
-                      DAYS[b.day_of_week]
+                      <span style={{ fontSize: 12 }}>
+                        {b.days.map(d => DAYS[d]).join(' • ')}
+                      </span>
                     )}
                   </td>
                   <td style={tdStyle}>
@@ -190,7 +201,7 @@ export function BreakManager({ schoolId }: Props) {
         />
       )}
 
-            {editingBreak && (
+      {editingBreak && (
         <EditBreakForm
           breakGroup={editingBreak}
           classes={classes}
@@ -225,16 +236,15 @@ function BreakForm({
 }) {
   const [name, setName] = useState('')
   const [breakType, setBreakType] = useState<'break' | 'lunch'>('break')
-  const [dayOfWeek, setDayOfWeek] = useState<number | null>(null)
-  const [startSlot, setStartSlot] = useState(21) // 13:00
-  const [endSlot, setEndSlot] = useState(24) // 14:00
+  const [selectedDays, setSelectedDays] = useState<number[]>([])
+  const [startSlot, setStartSlot] = useState(21)
+  const [endSlot, setEndSlot] = useState(24)
   const [selectedClasses, setSelectedClasses] = useState<number[]>([])
   const [allClasses, setAllClasses] = useState(false)
 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
-  // عند اختيار "كل الأقسام"
   useEffect(() => {
     if (allClasses) {
       setSelectedClasses(classes.map(c => c.id))
@@ -245,6 +255,12 @@ function BreakForm({
     if (allClasses) setAllClasses(false)
     setSelectedClasses(prev =>
       prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    )
+  }
+
+  function toggleDay(dayIndex: number) {
+    setSelectedDays(prev =>
+      prev.includes(dayIndex) ? prev.filter(d => d !== dayIndex) : [...prev, dayIndex]
     )
   }
 
@@ -269,13 +285,12 @@ function BreakForm({
 
     setSaving(true)
 
-    // 1. إضافة الفسحة
     const { data: newBreak, error: brErr } = await supabase
       .from('break_groups')
       .insert({
         school_id: schoolId,
         name: name.trim(),
-        day_of_week: dayOfWeek,
+        days: selectedDays,
         start_slot: startSlot,
         end_slot: endSlot,
         break_type: breakType,
@@ -289,7 +304,6 @@ function BreakForm({
       return
     }
 
-    // 2. ربط الأقسام
     const { error: linkErr } = await supabase
       .from('break_group_classes')
       .insert(
@@ -318,7 +332,6 @@ function BreakForm({
         </div>
 
         <form onSubmit={handleSubmit}>
-          {/* النوع */}
           <label style={labelStyle}>
             النوع *
             <select
@@ -331,7 +344,6 @@ function BreakForm({
             </select>
           </label>
 
-          {/* الاسم */}
           <label style={labelStyle}>
             الاسم *
             <input
@@ -344,22 +356,30 @@ function BreakForm({
             />
           </label>
 
-          {/* اليوم */}
-          <label style={labelStyle}>
-            اليوم
-            <select
-              value={dayOfWeek === null ? '' : dayOfWeek}
-              onChange={(e) => setDayOfWeek(e.target.value === '' ? null : Number(e.target.value))}
-              style={inputStyle}
-            >
-              <option value="">كل الأيام</option>
-              {DAYS.map((d, i) => (
-                <option key={i} value={i}>{d}</option>
+          <div style={{ marginBottom: 14 }}>
+            <div style={{ fontWeight: 'bold', marginBottom: 8, fontSize: 14 }}>
+              الأيام ({selectedDays.length === 0 ? 'كل الأيام' : `${selectedDays.length} مختار`})
+            </div>
+            <div style={daysBoxStyle}>
+              {DAYS.map((day, idx) => (
+                <label key={idx} style={dayCheckboxStyle}>
+                  <input
+                    type="checkbox"
+                    checked={selectedDays.includes(idx)}
+                    onChange={() => toggleDay(idx)}
+                    style={{ marginLeft: 6, width: 16, height: 16, cursor: 'pointer' }}
+                  />
+                  {day}
+                </label>
               ))}
-            </select>
-          </label>
+            </div>
+            {selectedDays.length === 0 && (
+              <div style={hintStyle}>
+                💡 اتركها فارغة ليعمل في كل الأيام
+              </div>
+            )}
+          </div>
 
-          {/* الوقت */}
           <div style={grid2Style}>
             <label style={labelStyle}>
               من الساعة *
@@ -388,12 +408,10 @@ function BreakForm({
             </label>
           </div>
 
-          {/* المدة */}
           <div style={durationPreviewStyle}>
             ⏱️ المدة: <strong>{(endSlot - startSlot + 1) * 15} دقيقة</strong>
           </div>
 
-          {/* الأقسام */}
           <div style={{ marginTop: 10, marginBottom: 10 }}>
             <div style={{ fontWeight: 'bold', marginBottom: 8, fontSize: 14 }}>
               الأقسام المعنية * ({selectedClasses.length} مختار)
@@ -467,7 +485,7 @@ function EditBreakForm({
 }) {
   const [name, setName] = useState(breakGroup.name)
   const [breakType, setBreakType] = useState<'break' | 'lunch'>(breakGroup.break_type)
-  const [dayOfWeek, setDayOfWeek] = useState<number | null>(breakGroup.day_of_week)
+  const [selectedDays, setSelectedDays] = useState<number[]>(breakGroup.days || [])
   const [startSlot, setStartSlot] = useState(breakGroup.start_slot)
   const [endSlot, setEndSlot] = useState(breakGroup.end_slot)
   const [selectedClasses, setSelectedClasses] = useState<number[]>(
@@ -494,6 +512,12 @@ function EditBreakForm({
     )
   }
 
+  function toggleDay(dayIndex: number) {
+    setSelectedDays(prev =>
+      prev.includes(dayIndex) ? prev.filter(d => d !== dayIndex) : [...prev, dayIndex]
+    )
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError('')
@@ -515,12 +539,11 @@ function EditBreakForm({
 
     setSaving(true)
 
-    // 1. تحديث الفسحة
     const { error: brErr } = await supabase
       .from('break_groups')
       .update({
         name: name.trim(),
-        day_of_week: dayOfWeek,
+        days: selectedDays,
         start_slot: startSlot,
         end_slot: endSlot,
         break_type: breakType,
@@ -533,13 +556,11 @@ function EditBreakForm({
       return
     }
 
-    // 2. حذف الروابط القديمة
     await supabase
       .from('break_group_classes')
       .delete()
       .eq('break_group_id', breakGroup.id)
 
-    // 3. إضافة الروابط الجديدة
     const { error: linkErr } = await supabase
       .from('break_group_classes')
       .insert(
@@ -590,7 +611,6 @@ function EditBreakForm({
         </div>
 
         <form onSubmit={handleSubmit}>
-          {/* النوع */}
           <label style={labelStyle}>
             النوع *
             <select
@@ -603,7 +623,6 @@ function EditBreakForm({
             </select>
           </label>
 
-          {/* الاسم */}
           <label style={labelStyle}>
             الاسم *
             <input
@@ -615,22 +634,30 @@ function EditBreakForm({
             />
           </label>
 
-          {/* اليوم */}
-          <label style={labelStyle}>
-            اليوم
-            <select
-              value={dayOfWeek === null ? '' : dayOfWeek}
-              onChange={(e) => setDayOfWeek(e.target.value === '' ? null : Number(e.target.value))}
-              style={inputStyle}
-            >
-              <option value="">كل الأيام</option>
-              {DAYS.map((d, i) => (
-                <option key={i} value={i}>{d}</option>
+          <div style={{ marginBottom: 14 }}>
+            <div style={{ fontWeight: 'bold', marginBottom: 8, fontSize: 14 }}>
+              الأيام ({selectedDays.length === 0 ? 'كل الأيام' : `${selectedDays.length} مختار`})
+            </div>
+            <div style={daysBoxStyle}>
+              {DAYS.map((day, idx) => (
+                <label key={idx} style={dayCheckboxStyle}>
+                  <input
+                    type="checkbox"
+                    checked={selectedDays.includes(idx)}
+                    onChange={() => toggleDay(idx)}
+                    style={{ marginLeft: 6, width: 16, height: 16, cursor: 'pointer' }}
+                  />
+                  {day}
+                </label>
               ))}
-            </select>
-          </label>
+            </div>
+            {selectedDays.length === 0 && (
+              <div style={hintStyle}>
+                💡 اتركها فارغة ليعمل في كل الأيام
+              </div>
+            )}
+          </div>
 
-          {/* الوقت */}
           <div style={grid2Style}>
             <label style={labelStyle}>
               من الساعة *
@@ -659,12 +686,10 @@ function EditBreakForm({
             </label>
           </div>
 
-          {/* المدة */}
           <div style={durationPreviewStyle}>
             ⏱️ المدة: <strong>{(endSlot - startSlot + 1) * 15} دقيقة</strong>
           </div>
 
-          {/* الأقسام */}
           <div style={{ marginTop: 10, marginBottom: 10 }}>
             <div style={{ fontWeight: 'bold', marginBottom: 8, fontSize: 14 }}>
               الأقسام المعنية * ({selectedClasses.length} مختار)
@@ -819,6 +844,44 @@ const allClassesBadgeStyle: React.CSSProperties = {
   fontSize: 11,
   fontWeight: 'bold',
   display: 'inline-block',
+}
+
+const allDaysBadgeStyle: React.CSSProperties = {
+  background: '#f3e8ff',
+  color: '#6b21a8',
+  padding: '3px 10px',
+  borderRadius: 12,
+  fontSize: 11,
+  fontWeight: 'bold',
+  display: 'inline-block',
+}
+
+const daysBoxStyle: React.CSSProperties = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(5, 1fr)',
+  gap: 8,
+  padding: 10,
+  background: '#f8fafc',
+  border: '1px solid #e2e8f0',
+  borderRadius: 6,
+}
+
+const dayCheckboxStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  cursor: 'pointer',
+  fontSize: 13,
+  padding: '6px 8px',
+  borderRadius: 4,
+  background: 'white',
+  border: '1px solid #e2e8f0',
+}
+
+const hintStyle: React.CSSProperties = {
+  fontSize: 11,
+  color: '#64748b',
+  marginTop: 4,
+  textAlign: 'center',
 }
 
 const durationPreviewStyle: React.CSSProperties = {
