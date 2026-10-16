@@ -241,7 +241,7 @@ export function SubjectHoursTab({ schoolId, schoolType }: Props) {
                     <input
                       type="number"
                       min={0}
-                      max={20}
+                      max={60}
                       value={getHour(col.classId, subject.id) || ''}
                       placeholder="0"
                       onChange={(e) => updateHour(col.classId, subject.id, Number(e.target.value) || 0)}
