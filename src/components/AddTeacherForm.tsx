@@ -8,10 +8,49 @@ type Subject = {
   color: string | null
 }
 
+type ClassRow = {
+  id: number
+  name: string
+}
+
+type ClassAssignment = {
+  class_id: number
+  class_name: string
+  subject_id: number
+  subject_name: string
+  weekly_minutes: number
+  enabled: boolean
+}
+
 type Props = {
   schoolId: string
   onSaved: () => void
   onCancel: () => void
+}
+
+// دقائق → نص HH:MM
+function minutesToHM(minutes: number): string {
+  if (minutes === 0) return ''
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  return `${h}:${m.toString().padStart(2, '0')}`
+}
+
+// نص HH:MM → دقائق
+function hmToMinutes(input: string): number {
+  const trimmed = input.trim()
+  if (trimmed === '') return 0
+  if (/^\d+(\.\d+)?$/.test(trimmed)) {
+    return Math.round(parseFloat(trimmed) * 60)
+  }
+  const match = trimmed.match(/^(\d{1,2}):(\d{1,2})$/)
+  if (match) {
+    const h = parseInt(match[1], 10)
+    const m = parseInt(match[2], 10)
+    if (m >= 60) return -1
+    return h * 60 + m
+  }
+  return -1
 }
 
 export function AddTeacherForm({ schoolId, onSaved, onCancel }: Props) {
@@ -34,26 +73,87 @@ export function AddTeacherForm({ schoolId, onSaved, onCancel }: Props) {
   const [selectedSubjects, setSelectedSubjects] = useState<number[]>([])
   const [loadingSubjects, setLoadingSubjects] = useState(true)
 
+  // الأقسام
+  const [classes, setClasses] = useState<ClassRow[]>([])
+  const [assignments, setAssignments] = useState<ClassAssignment[]>([])
+
   // الحالة
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
-  // تحميل المواد من المؤسسة
+  // تحميل المواد والأقسام
   useEffect(() => {
-    supabase
-      .from('subjects')
-      .select('id, name, code, color')
-      .eq('school_id', schoolId)
-      .order('name')
-      .then(({ data }) => {
-        setSubjects(data || [])
-        setLoadingSubjects(false)
-      })
+    async function load() {
+      const { data: subjectsData } = await supabase
+        .from('subjects')
+        .select('id, name, code, color')
+        .eq('school_id', schoolId)
+        .order('name')
+
+      const { data: classesData } = await supabase
+        .from('classes')
+        .select('id, name')
+        .eq('school_id', schoolId)
+        .order('name')
+
+      setSubjects(subjectsData || [])
+      setClasses(classesData || [])
+      setLoadingSubjects(false)
+    }
+    load()
   }, [schoolId])
+
+  // عند تغيير المواد المختارة → نعيد بناء قائمة الأقسام
+  useEffect(() => {
+    const newAssignments: ClassAssignment[] = []
+    for (const cls of classes) {
+      for (const subjectId of selectedSubjects) {
+        const subj = subjects.find(s => s.id === subjectId)
+        if (!subj) continue
+
+        const existing = assignments.find(
+          a => a.class_id === cls.id && a.subject_id === subjectId
+        )
+
+        newAssignments.push({
+          class_id: cls.id,
+          class_name: cls.name,
+          subject_id: subjectId,
+          subject_name: subj.name,
+          weekly_minutes: existing?.weekly_minutes ?? 240,
+          enabled: existing?.enabled ?? false,
+        })
+      }
+    }
+    setAssignments(newAssignments)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSubjects, classes, subjects])
 
   function toggleSubject(id: number) {
     setSelectedSubjects(prev =>
       prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    )
+  }
+
+  function toggleAssignment(classId: number, subjectId: number) {
+    setAssignments(prev =>
+      prev.map(a =>
+        a.class_id === classId && a.subject_id === subjectId
+          ? { ...a, enabled: !a.enabled }
+          : a
+      )
+    )
+  }
+
+  function updateAssignmentMinutes(classId: number, subjectId: number, value: string) {
+    const minutes = hmToMinutes(value)
+    if (minutes < 0) return
+    setAssignments(prev =>
+      prev.map(a =>
+        a.class_id === classId && a.subject_id === subjectId
+          ? { ...a, weekly_minutes: minutes }
+          : a
+      )
     )
   }
 
@@ -73,6 +173,12 @@ export function AddTeacherForm({ schoolId, onSaved, onCancel }: Props) {
 
     if (minHoursWeek > maxHoursWeek) {
       setError('الحد الأدنى للساعات لا يمكن أن يكون أكبر من الحد الأقصى')
+      return
+    }
+
+    const activeAssignments = assignments.filter(a => a.enabled)
+    if (activeAssignments.length === 0) {
+      setError('يجب اختيار قسم واحد على الأقل لكل مادة')
       return
     }
 
@@ -112,10 +218,29 @@ export function AddTeacherForm({ schoolId, onSaved, onCancel }: Props) {
         }))
       )
 
+    if (linkErr) {
+      setSaving(false)
+      setError(linkErr.message)
+      return
+    }
+
+    // 3. ربط الأقسام + الدقائق
+    const { error: classesErr } = await supabase
+      .from('teacher_classes')
+      .insert(
+        activeAssignments.map(a => ({
+          school_id: schoolId,
+          teacher_id: newTeacher.id,
+          class_id: a.class_id,
+          subject_id: a.subject_id,
+          weekly_minutes: a.weekly_minutes,
+        }))
+      )
+
     setSaving(false)
 
-    if (linkErr) {
-      setError(linkErr.message)
+    if (classesErr) {
+      setError(classesErr.message)
       return
     }
 
@@ -131,7 +256,7 @@ export function AddTeacherForm({ schoolId, onSaved, onCancel }: Props) {
         </div>
 
         <form onSubmit={handleSubmit}>
-                    {/* البيانات الأساسية */}
+          {/* البيانات الأساسية */}
           <div style={grid2Style}>
             <label style={labelStyle}>
               اللقب *
@@ -276,6 +401,65 @@ export function AddTeacherForm({ schoolId, onSaved, onCancel }: Props) {
             )}
           </div>
 
+          {/* الأقسام */}
+          {assignments.length > 0 && (
+            <div style={{ marginBottom: 10 }}>
+              <div style={{ fontWeight: 'bold', marginBottom: 8, fontSize: 14 }}>
+                🎓 الأقسام التي يدرّسها ({assignments.filter(a => a.enabled).length} مختارة)
+              </div>
+              <div style={classesBoxStyle}>
+                {assignments.map(a => (
+                  <div
+                    key={`${a.class_id}-${a.subject_id}`}
+                    style={{
+                      ...classRowStyle,
+                      background: a.enabled ? '#eff6ff' : 'white',
+                      border: a.enabled ? '1px solid #93c5fd' : '1px solid #e2e8f0',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={a.enabled}
+                      onChange={() => toggleAssignment(a.class_id, a.subject_id)}
+                      style={{ width: 16, height: 16, cursor: 'pointer' }}
+                    />
+                    <div style={{ flex: 1, fontWeight: a.enabled ? 'bold' : 'normal', fontSize: 13 }}>
+                      {a.class_name}
+                    </div>
+                    <div style={{
+                      fontSize: 11,
+                      color: '#6366f1',
+                      background: '#e0e7ff',
+                      padding: '2px 6px',
+                      borderRadius: 4,
+                      fontWeight: 'bold'
+                    }}>
+                      {a.subject_name}
+                    </div>
+                    <input
+                      type="text"
+                      value={minutesToHM(a.weekly_minutes)}
+                      onChange={(e) => updateAssignmentMinutes(a.class_id, a.subject_id, e.target.value)}
+                      disabled={!a.enabled}
+                      placeholder="0:00"
+                      dir="ltr"
+                      style={{
+                        width: 70,
+                        padding: '4px 6px',
+                        fontSize: 12,
+                        border: '1px solid #cbd5e1',
+                        borderRadius: 4,
+                        textAlign: 'center',
+                        fontFamily: 'monospace',
+                        opacity: a.enabled ? 1 : 0.5,
+                      }}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {error && <div style={errorStyle}>{error}</div>}
 
           <div style={actionsStyle}>
@@ -314,9 +498,9 @@ const modalStyle: React.CSSProperties = {
   background: 'white',
   padding: 30,
   borderRadius: 12,
-  width: 620,
+  width: 720,
   maxWidth: '100%',
-  maxHeight: '90vh',
+  maxHeight: '92vh',
   overflowY: 'auto',
   boxShadow: '0 20px 50px rgba(0,0,0,0.3)',
   direction: 'rtl',
@@ -392,12 +576,32 @@ const subjectsBoxStyle: React.CSSProperties = {
   border: '1px solid #cbd5e1',
   borderRadius: 6,
   padding: 12,
-  maxHeight: 200,
+  maxHeight: 120,
   overflowY: 'auto',
   background: '#f8fafc',
   display: 'grid',
   gridTemplateColumns: '1fr 1fr',
   gap: 8,
+}
+
+const classesBoxStyle: React.CSSProperties = {
+  border: '1px solid #cbd5e1',
+  borderRadius: 6,
+  padding: 8,
+  maxHeight: 300,
+  overflowY: 'auto',
+  background: '#f8fafc',
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 4,
+}
+
+const classRowStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 8,
+  padding: '6px 8px',
+  borderRadius: 4,
 }
 
 const checkboxLabelStyle: React.CSSProperties = {

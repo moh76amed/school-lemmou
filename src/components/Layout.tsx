@@ -78,11 +78,12 @@ export function Layout({
 // قوائم حسب الدور
 // ============================================================
 function getMenuItems(role?: string) {
-    if (role === 'super_admin') {
+     if (role === 'super_admin') {
     return [
       { id: 'dashboard',    icon: '📊', label: 'لوحة التحكم' },
       { id: 'schools',      icon: '🏫', label: 'المؤسسات' },
       { id: 'school-data',  icon: '📚', label: 'بيانات المؤسسة' },
+      { id: 'generate',     icon: '🚀', label: 'توليد التوقيت' },
       { id: 'users',        icon: '👥', label: 'المستخدمون' },
       { id: 'settings',     icon: '⚙️', label: 'الإعدادات' },
     ]

@@ -4,6 +4,7 @@ import { supabase } from './lib/supabase'
 import { Layout } from './components/Layout'
 import { SchoolsList } from './components/SchoolsList'
 import { SchoolDataPage } from './components/SchoolDataPage'
+import { GeneratePage } from './components/GeneratePage'
 
 type Profile = {
   id: string
@@ -62,10 +63,12 @@ function App() {
       onNavigate={setActivePage}
       onLogout={() => supabase.auth.signOut()}
     >
-            {activePage === 'schools' ? (
+      {activePage === 'schools' ? (
         <SchoolsList />
       ) : activePage === 'school-data' ? (
         <SchoolDataPage />
+      ) : activePage === 'generate' ? (
+        <GeneratePage />
       ) : (
         <DashboardPlaceholder page={activePage} role={profile?.role} />
       )}
