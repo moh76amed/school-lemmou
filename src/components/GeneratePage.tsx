@@ -32,7 +32,7 @@ export function GeneratePage() {
 
   const selectedSchool = schools.find(s => s.id === selectedSchoolId)
 
-  async function handleGenerate() {
+   async function handleGenerate() {
     if (!selectedSchool) return
     setLoading(true)
     setError('')
@@ -42,6 +42,10 @@ export function GeneratePage() {
     try {
       const res = await generate(selectedSchool.id, selectedSchool.school_type)
       setResult(res)
+      
+      // أسطر جديدة لطباعة الأسباب
+      console.log("Warnings:", res.warnings)
+      console.log("Unplaced:", res.unplaced)
     } catch (err: any) {
       setError(err.message || 'فشل التوليد')
     } finally {
@@ -151,12 +155,28 @@ export function GeneratePage() {
             </div>
           </div>
 
-          {/* تحذير إذا لم يُوزّع الكل */}
-          {result.stats.unplaced > 0 && (
+                    {/* التحذيرات */}
+          {result.warnings && result.warnings.length > 0 && (
             <div style={warningStyle}>
-              ⚠️ هناك {result.stats.unplaced} حصة لم تُوزّع (تعارضات).
-              <br />
-              قد تحتاج إلى: تقليل الحجم الساعي، أو زيادة الأساتذة، أو تعديل الفسح.
+              <strong>⚠️ تحذيرات المحرك:</strong>
+              <ul style={{ margin: '10px 0', paddingRight: 20 }}>
+                {result.warnings.map((w, i) => <li key={i}>{w}</li>)}
+              </ul>
+            </div>
+          )}
+
+          {/* الحصص غير الموزعة */}
+          {result.unplaced && result.unplaced.length > 0 && (
+            <div style={{ ...warningStyle, background: '#fee2e2', color: '#991b1b', border: '1px solid #f87171' }}>
+              <strong>❌ تفاصيل الحصص غير الموزعة ({result.stats.unplaced}):</strong>
+              <ul style={{ margin: '10px 0', paddingRight: 20 }}>
+                {result.unplaced.map((u, i) => (
+                  <li key={i} style={{ marginBottom: 4 }}>
+                    مادة: {result.subjectNames[u.subject_id] || u.subject_id} - قسم: {result.classNames[u.class_id] || u.class_id} 
+                    <span style={{ fontWeight: 'bold' }}> (السبب: {u.reason || 'غير معروف'})</span>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 
@@ -194,12 +214,12 @@ function GenerationPreview({ result }: { result: GenerationResult }) {
     byClass[e.class_id].push(e)
   }
 
-  const classIds = Object.keys(byClass).map(Number).slice(0, 5) // أول 5 أقسام فقط
+  const classIds = Object.keys(byClass).map(Number).sort((a, b) => a - b)
 
   return (
     <div style={{ marginTop: 20 }}>
       <h2 style={{ fontSize: 18, color: '#1e293b', marginBottom: 10 }}>
-        📅 معاينة التوقيت (أول 5 أقسام)
+        📅 معاينة التوقيت (جميع الأقسام)
       </h2>
 
       {classIds.map(classId => {

@@ -275,10 +275,16 @@ function buildAssignments(
   const seen = new Set<string>()
   const teacherMinutes = new Map<string, number>()
 
-  const weeklyOf = (tc: TeacherClass) =>
-    tc.weekly_minutes > 0
-      ? tc.weekly_minutes
-      : hourMap.get(pairKey(tc.class_id, tc.subject_id))?.weekly_minutes ?? 0
+  // الحجم الأسبوعي المعتمد: subject_hours أولاً، وإلا teacher_classes
+  const weeklyOf = (tc: TeacherClass) => {
+    const fromHours = hourMap.get(pairKey(tc.class_id, tc.subject_id))?.weekly_minutes
+    if (fromHours && tc.weekly_minutes > 0 && fromHours !== tc.weekly_minutes) {
+      warnings.push(
+        `تعارض في الحجم الساعي: ${subjectName(tc.subject_id)} في ${className(tc.class_id)} — teacher_classes = ${tc.weekly_minutes} د مقابل subject_hours = ${fromHours} د (اعتُمد subject_hours).`
+      )
+    }
+    return fromHours ?? (tc.weekly_minutes > 0 ? tc.weekly_minutes : 0)
+  }
 
   for (const tc of input.teacherClasses) {
     const key = pairKey(tc.class_id, tc.subject_id)
@@ -311,21 +317,36 @@ function buildAssignments(
       continue
     }
 
-    const candidates = input.teachers
-      .filter(t => qualified.has(`${t.id}|${sh.subject_id}`))
-      .filter(t => {
-        const cap = t.max_hours_per_week ? t.max_hours_per_week * 60 : Infinity
-        return (teacherMinutes.get(t.id) ?? 0) + sh.weekly_minutes <= cap
-      })
-      .sort((a, b) => {
-        const d = (teacherMinutes.get(a.id) ?? 0) - (teacherMinutes.get(b.id) ?? 0)
-        return d !== 0 ? d : a.id.localeCompare(b.id)
-      })
+    // معلم القسم (الابتدائي): من يدرّس أصلاً مواد أخرى لهذا القسم له الأولوية
+    const classTeacherIds = new Set(
+      list.filter(x => x.class_id === sh.class_id).map(x => x.teacher_id)
+    )
+    const pool = input.teachers.filter(
+      t =>
+        qualified.has(`${t.id}|${sh.subject_id}`) ||
+        (input.schoolType === 'primary' && classTeacherIds.has(t.id))
+    )
+    const fitsCap = (t: Teacher) => {
+      const cap = t.max_hours_per_week ? t.max_hours_per_week * 60 : Infinity
+      return (teacherMinutes.get(t.id) ?? 0) + sh.weekly_minutes <= cap
+    }
+    const candidates = pool.filter(fitsCap).sort((a, b) => {
+      const ca = classTeacherIds.has(a.id) ? 0 : 1
+      const cb = classTeacherIds.has(b.id) ? 0 : 1
+      if (ca !== cb) return ca - cb
+      const d = (teacherMinutes.get(a.id) ?? 0) - (teacherMinutes.get(b.id) ?? 0)
+      return d !== 0 ? d : a.id.localeCompare(b.id)
+    })
 
     const pick = candidates[0]
     if (!pick) {
+      const blocked = pool.filter(t => !fitsCap(t))
+      const why =
+        pool.length === 0
+          ? 'لا يوجد أستاذ مسجَّل كمختص بهذه المادة في teacher_subjects.'
+          : `المختصون (${blocked.map(t => teacherLabel(t, t.id)).join('، ')}) بلغوا سقفهم الأسبوعي.`
       warnings.push(
-        `لا يوجد أستاذ مختص متاح لمادة ${subjectName(sh.subject_id)} في ${className(sh.class_id)}.`
+        `لا يوجد أستاذ متاح لمادة ${subjectName(sh.subject_id)} في ${className(sh.class_id)}: ${why}`
       )
       continue
     }
@@ -404,6 +425,14 @@ function diagnose(ctx: Ctx, assignments: Assignment[], warnings: string[]) {
         `${teacherLabel(t, teacherId)}: المطلوب ${hoursText(demand)}س أكبر من أوقات توفره ${hoursText(free)}س.`
       )
     }
+    if (t?.max_hours_per_day != null) {
+      const dailySlots = Math.round(t.max_hours_per_day * SLOTS_PER_HOUR)
+      if (demand > dailySlots * DAYS_COUNT) {
+        warnings.push(
+          `${teacherLabel(t, teacherId)}: المطلوب ${hoursText(demand)}س أكبر من سقفه اليومي ${t.max_hours_per_day}س × ${DAYS_COUNT} أيام = ${hoursText(dailySlots * DAYS_COUNT)}س (ارفع max_hours_per_day).`
+        )
+      }
+    }
   }
 
   // قاعات خاصة غير كافية (مجرد تنبيه، التوزيع بالتناوب يعالجها قدر الإمكان)
@@ -428,8 +457,16 @@ function orderAssignments(
   boost: Map<string, number>,
   rng: (() => number) | null
 ): Assignment[] {
+  // الأساتذة الذين يدرّسون أقساماً كثيرة (التربية البدنية، اللغات...) يُوزَّعون أولاً،
+  // ثم يملأ معلم القسم (العربية) الفراغات المتبقية في جدول قسمه
+  const classesPerTeacher = new Map<string, Set<number>>()
+  for (const a of assignments) {
+    ensure(classesPerTeacher, a.teacher_id, () => new Set<number>()).add(a.class_id)
+  }
+
   const keyed = assignments.map(a => {
     let k =
+      (classesPerTeacher.get(a.teacher_id)?.size ?? 1) * 60 +
       a.session_duration * 100 +
       (needsSpecialRoom(ctx, a) ? 500 : 0) +
       (ctx.teacherPressure.get(a.teacher_id) ?? 0) * 300 +
@@ -644,7 +681,10 @@ function findPlacement(
 
   const teacherWeek = st.teacherWeek.get(a.teacher_id) ?? 0
   if (teacherWeek + d > maxWeeklySlots) {
-    return { ok: false, reason: 'تجاوز السقف الأسبوعي لساعات الأستاذ.' }
+    return {
+      ok: false,
+      reason: `تجاوز السقف الأسبوعي للأستاذ (${hoursText(teacherWeek)}س موزَّعة + ${hoursText(d)}س > ${hoursText(maxWeeklySlots)}س).`,
+    }
   }
 
   const classGrid = ensure(st.classGrid, a.class_id, newGrid)
@@ -734,16 +774,43 @@ function findPlacement(
 
   if (best) return { ok: true, ...best }
 
-  // لا يوجد مكان: نحدد السبب الأرجح
+  // لا يوجد مكان: نحدد السبب الأرجح مع أرقام تساعد على إصلاح البيانات
   const worst = Math.max(rej.cap, rej.teacher, rej.cls, rej.room)
   let reason = 'لا توجد خانة متاحة.'
   if (worst > 0) {
-    if (rej.room === worst) reason = 'لا توجد قاعة (مخبر/رياضة/قاعة) فارغة في الأوقات المناسبة.'
-    else if (rej.teacher === worst) reason = 'الأستاذ مشغول أو في عطلة في الأوقات المتاحة للقسم.'
-    else if (rej.cls === worst) reason = 'لا توجد فترة متصلة فارغة بطول الحصة في جدول القسم.'
-    else reason = 'تجاوز السقف اليومي لساعات الأستاذ.'
+    if (rej.room === worst) {
+      reason = 'لا توجد قاعة (مخبر/رياضة/قاعة) فارغة في الأوقات المناسبة.'
+    } else if (rej.teacher === worst) {
+      reason = 'الأستاذ مشغول أو في عطلة في الأوقات المتاحة للقسم.'
+    } else if (rej.cls === worst) {
+      const fs = freeStats(classGrid, classBlocked)
+      reason =
+        `لا توجد فترة متصلة بطول ${d * SLOT_DURATION_MIN} د في جدول القسم ` +
+        `(أكبر فترة فارغة ${fs.maxRun * SLOT_DURATION_MIN} د، مجموع الفراغ ${fs.total * SLOT_DURATION_MIN} د).`
+    } else {
+      reason = `تجاوز السقف اليومي للأستاذ (${maxDailySlots === Infinity ? '∞' : hoursText(maxDailySlots)}س/يوم) في كل الأيام.`
+    }
   }
   return { ok: false, reason }
+}
+
+// أكبر فترة فارغة متصلة ومجموع الفراغ في جدول قسم
+function freeStats(occupied: Grid, blocked: Grid): { total: number; maxRun: number } {
+  let total = 0
+  let maxRun = 0
+  for (let day = 0; day < DAYS_COUNT; day++) {
+    let run = 0
+    for (let s = 1; s <= SLOTS_PER_DAY; s++) {
+      if (!occupied[day][s] && !blocked[day][s]) {
+        total++
+        run++
+        if (run > maxRun) maxRun = run
+      } else {
+        run = 0
+      }
+    }
+  }
+  return { total, maxRun }
 }
 
 // ------------------------------------------------------------
