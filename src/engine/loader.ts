@@ -8,14 +8,28 @@ import type {
   TeacherClass,
   SubjectHour,
   BreakSlot,
+  Room,
+  TeacherUnavailability,
   Stage,
 } from './types'
 import { DAYS_COUNT, SLOT_DURATION_MIN } from './types'
+
+// الجدول غير موجود في قاعدة البيانات (Postgres أو PostgREST)
+function isMissingTable(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false
+  return (
+    err.code === '42P01' ||
+    err.code === 'PGRST205' ||
+    /does not exist|Could not find the table/i.test(err.message ?? '')
+  )
+}
 
 export async function loadGenerationInput(
   schoolId: string,
   schoolType: Stage
 ): Promise<GenerationInput> {
+  const loadWarnings: string[] = []
+
   // 1. تحميل الأقسام
   const { data: classesData, error: classesErr } = await supabase
     .from('classes')
@@ -24,10 +38,10 @@ export async function loadGenerationInput(
 
   if (classesErr) throw new Error(`فشل تحميل الأقسام: ${classesErr.message}`)
 
-  // 2. تحميل المواد
+  // 2. تحميل المواد (select('*') ليعمل حتى قبل إضافة عمود required_room_type)
   const { data: subjectsData, error: subjectsErr } = await supabase
     .from('subjects')
-    .select('id, name, code, color, school_id')
+    .select('*')
     .eq('school_id', schoolId)
 
   if (subjectsErr) throw new Error(`فشل تحميل المواد: ${subjectsErr.message}`)
@@ -54,7 +68,7 @@ export async function loadGenerationInput(
     teacherSubjectsData = tsData || []
   }
 
-    // 4.b تحميل ربط الأستاذ بالقسم
+  // 4.b تحميل ربط الأستاذ بالقسم
   let teacherClassesData: any[] = []
   if (teacherIds.length > 0) {
     const { data: tcData, error: tcErr } = await supabase
@@ -64,6 +78,44 @@ export async function loadGenerationInput(
 
     if (tcErr) throw new Error(`فشل تحميل ربط الأستاذ بالقسم: ${tcErr.message}`)
     teacherClassesData = tcData || []
+  }
+
+  // 4.c تحميل عطل الأساتذة (جدول جديد — اختياري)
+  let unavailabilityData: TeacherUnavailability[] = []
+  if (teacherIds.length > 0) {
+    const { data: uData, error: uErr } = await supabase
+      .from('teacher_unavailability')
+      .select('teacher_id, day, start_slot, end_slot')
+      .in('teacher_id', teacherIds)
+
+    if (uErr) {
+      if (isMissingTable(uErr)) {
+        loadWarnings.push('جدول teacher_unavailability غير موجود: لن تُراعى عطل الأساتذة.')
+      } else {
+        throw new Error(`فشل تحميل عطل الأساتذة: ${uErr.message}`)
+      }
+    } else {
+      unavailabilityData = (uData || []) as TeacherUnavailability[]
+    }
+  }
+
+  // 4.d تحميل القاعات (جدول جديد — اختياري)
+  let roomsData: Room[] = []
+  {
+    const { data: rData, error: rErr } = await supabase
+      .from('rooms')
+      .select('id, name, room_type, capacity, school_id')
+      .eq('school_id', schoolId)
+
+    if (rErr) {
+      if (isMissingTable(rErr)) {
+        loadWarnings.push('جدول rooms غير موجود: لن تُراعى القاعات.')
+      } else {
+        throw new Error(`فشل تحميل القاعات: ${rErr.message}`)
+      }
+    } else {
+      roomsData = (rData || []) as Room[]
+    }
   }
 
   // 5. تحميل الحجم الساعي
@@ -115,29 +167,19 @@ export async function loadGenerationInput(
       session_minutes: h.session_minutes || 60,
     }))
 
-  // 9. التحقق من البيانات
-    return {
-    schoolId,
-    schoolType,
-    classes: classesData || [],
-    subjects: subjectsData || [],
-    teachers: teachersData || [],
-    teacherSubjects: teacherSubjectsData,
-    teacherClasses: teacherClassesData,   // ← جديد
-    subjectHours,
-    breaks,
-  }
-
-    return {
+  return {
     schoolId,
     schoolType,
     classes: (classesData || []) as ClassRow[],
     subjects: (subjectsData || []) as Subject[],
     teachers: (teachersData || []) as Teacher[],
     teacherSubjects: teacherSubjectsData as TeacherSubject[],
-    teacherClasses: teacherClassesData as TeacherClass[],   // ← جديد
+    teacherClasses: teacherClassesData as TeacherClass[],
     subjectHours,
     breaks,
+    rooms: roomsData,
+    teacherUnavailability: unavailabilityData,
+    loadWarnings,
   }
 }
 

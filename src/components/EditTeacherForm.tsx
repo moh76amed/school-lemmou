@@ -11,7 +11,11 @@ type Subject = {
 type ClassRow = {
   id: number
   name: string
+  level_id: number | null
 }
+
+// level_id → order_index  (التحضيري = الأصغر ... الخامسة = الأكبر)
+type LevelOrderMap = Record<number, number>
 
 type ClassAssignment = {
   class_id: number
@@ -67,6 +71,52 @@ function hmToMinutes(input: string): number {
   return -1
 }
 
+// ترتيب الأقسام: حسب ترتيب المستوى (تحضيري ← الأولى ← ... ← الخامسة)
+// ثم حسب الاسم بترتيب رقمي (1 ثم 2 ثم 10)
+function sortClasses(list: ClassRow[], orderMap: LevelOrderMap): ClassRow[] {
+  const orderOf = (c: ClassRow): number =>
+    c.level_id !== null && orderMap[c.level_id] !== undefined ? orderMap[c.level_id] : 999
+
+  return [...list].sort((a, b) => {
+    const diff = orderOf(a) - orderOf(b)
+    if (diff !== 0) return diff
+    return a.name.localeCompare(b.name, 'ar', { numeric: true })
+  })
+}
+
+// بناء قائمة (قسم × مادة) بالترتيب الصحيح، مع الحفاظ على الاختيارات السابقة
+function buildAssignments(
+  classList: ClassRow[],
+  orderMap: LevelOrderMap,
+  subjectIds: number[],
+  subjectList: Subject[],
+  previous: ClassAssignment[],
+): ClassAssignment[] {
+  const result: ClassAssignment[] = []
+
+  for (const cls of sortClasses(classList, orderMap)) {
+    for (const subjectId of subjectIds) {
+      const subj = subjectList.find(s => s.id === subjectId)
+      if (!subj) continue
+
+      const existing = previous.find(
+        a => a.class_id === cls.id && a.subject_id === subjectId
+      )
+
+      result.push({
+        class_id: cls.id,
+        class_name: cls.name,
+        subject_id: subjectId,
+        subject_name: subj.name,
+        weekly_minutes: existing?.weekly_minutes ?? 240,
+        enabled: existing?.enabled ?? false,
+      })
+    }
+  }
+
+  return result
+}
+
 export function EditTeacherForm({ teacher, schoolId, onSaved, onCancel, onDeleted }: Props) {
   const [firstName, setFirstName] = useState(teacher.first_name)
   const [lastName, setLastName] = useState(teacher.last_name)
@@ -81,6 +131,7 @@ export function EditTeacherForm({ teacher, schoolId, onSaved, onCancel, onDelete
 
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [classes, setClasses] = useState<ClassRow[]>([])
+  const [levelOrderMap, setLevelOrderMap] = useState<LevelOrderMap>({})
   const [selectedSubjects, setSelectedSubjects] = useState<number[]>([])
   const [assignments, setAssignments] = useState<ClassAssignment[]>([])
 
@@ -89,95 +140,78 @@ export function EditTeacherForm({ teacher, schoolId, onSaved, onCancel, onDelete
   const [error, setError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
 
-  // تحميل المواد والأقسام + البيانات الحالية للأستاذ
+  // 1. تحميل البيانات (مواد + أقسام + مستويات + الربط الحالي للأستاذ)
   useEffect(() => {
     async function load() {
-      // 1. المواد
-      const { data: subjectsData } = await supabase
-        .from('subjects')
-        .select('id, name, code, color')
-        .eq('school_id', schoolId)
-        .order('name')
+      const [subjectsRes, classesRes, levelsRes, teacherSubjectsRes, teacherClassesRes] =
+        await Promise.all([
+          supabase
+            .from('subjects')
+            .select('id, name, code, color')
+            .eq('school_id', schoolId)
+            .order('name'),
+          supabase
+            .from('classes')
+            .select('id, name, level_id')
+            .eq('school_id', schoolId),
+          // جدول levels مشترك بين المؤسسات (بدون school_id) فلا نفلتر به
+          supabase
+            .from('levels')
+            .select('id, order_index'),
+          supabase
+            .from('teacher_subjects')
+            .select('subject_id')
+            .eq('teacher_id', teacher.id),
+          supabase
+            .from('teacher_classes')
+            .select('class_id, subject_id, weekly_minutes')
+            .eq('teacher_id', teacher.id),
+        ])
 
-      // 2. الأقسام
-      const { data: classesData } = await supabase
-        .from('classes')
-        .select('id, name')
-        .eq('school_id', schoolId)
-        .order('name')
+      if (classesRes.error) console.error('classes error:', classesRes.error)
+      if (levelsRes.error) console.error('levels error:', levelsRes.error)
 
-      // 3. المواد الحالية للأستاذ
-      const { data: teacherSubjectsData } = await supabase
-        .from('teacher_subjects')
-        .select('subject_id')
-        .eq('teacher_id', teacher.id)
+      const subjectsData: Subject[] = subjectsRes.data || []
+      const classesData: ClassRow[] = classesRes.data || []
+      const currentSubjectIds: number[] = (teacherSubjectsRes.data || []).map(
+        (ts: any) => ts.subject_id
+      )
 
-      const currentSubjectIds = (teacherSubjectsData || []).map((ts: any) => ts.subject_id)
-
-      // 4. الأقسام الحالية للأستاذ
-      const { data: teacherClassesData } = await supabase
-        .from('teacher_classes')
-        .select('class_id, subject_id, weekly_minutes')
-        .eq('teacher_id', teacher.id)
-
-      setSubjects(subjectsData || [])
-      setClasses(classesData || [])
-      setSelectedSubjects(currentSubjectIds)
-
-      // بناء assignments من البيانات الحالية
-      const newAssignments: ClassAssignment[] = []
-      for (const cls of classesData || []) {
-        for (const subjectId of currentSubjectIds) {
-          const subj = (subjectsData || []).find((s: any) => s.id === subjectId)
-          if (!subj) continue
-
-          const existing = (teacherClassesData || []).find(
-            (tc: any) => tc.class_id === cls.id && tc.subject_id === subjectId
-          )
-
-          newAssignments.push({
-            class_id: cls.id,
-            class_name: cls.name,
-            subject_id: subjectId,
-            subject_name: subj.name,
-            weekly_minutes: existing?.weekly_minutes ?? 240,
-            enabled: !!existing,
-          })
-        }
+      // خريطة: level_id → order_index (نستعمل المتغير المحلي مباشرة وليس الـ state)
+      const orderMap: LevelOrderMap = {}
+      for (const lvl of levelsRes.data || []) {
+        orderMap[lvl.id] = lvl.order_index
       }
-      setAssignments(newAssignments)
+
+      // الاختيارات الحالية للأستاذ
+      const previous: ClassAssignment[] = (teacherClassesRes.data || []).map((tc: any) => ({
+        class_id: tc.class_id,
+        class_name: '',
+        subject_id: tc.subject_id,
+        subject_name: '',
+        weekly_minutes: tc.weekly_minutes,
+        enabled: true,
+      }))
+
+      setSubjects(subjectsData)
+      setClasses(classesData)
+      setLevelOrderMap(orderMap)
+      setSelectedSubjects(currentSubjectIds)
+      setAssignments(
+        buildAssignments(classesData, orderMap, currentSubjectIds, subjectsData, previous)
+      )
       setLoadingData(false)
     }
     load()
   }, [teacher.id, schoolId])
 
-  // عند تغيير المواد المختارة → نعيد بناء الأقسام
+  // 2. عند تغيير المواد المختارة → إعادة بناء الأقسام (مع الترتيب)
   useEffect(() => {
     if (loadingData) return
-
-    const newAssignments: ClassAssignment[] = []
-    for (const cls of classes) {
-      for (const subjectId of selectedSubjects) {
-        const subj = subjects.find(s => s.id === subjectId)
-        if (!subj) continue
-
-        const existing = assignments.find(
-          a => a.class_id === cls.id && a.subject_id === subjectId
-        )
-
-        newAssignments.push({
-          class_id: cls.id,
-          class_name: cls.name,
-          subject_id: subjectId,
-          subject_name: subj.name,
-          weekly_minutes: existing?.weekly_minutes ?? 240,
-          enabled: existing?.enabled ?? false,
-        })
-      }
-    }
-    setAssignments(newAssignments)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedSubjects, classes, subjects])
+    setAssignments(prev =>
+      buildAssignments(classes, levelOrderMap, selectedSubjects, subjects, prev)
+    )
+  }, [selectedSubjects, classes, subjects, levelOrderMap, loadingData])
 
   function toggleSubject(id: number) {
     setSelectedSubjects(prev =>
@@ -215,17 +249,14 @@ export function EditTeacherForm({ teacher, schoolId, onSaved, onCancel, onDelete
       setError('الاسم واللقب مطلوبان')
       return
     }
-
     if (selectedSubjects.length === 0) {
       setError('يجب اختيار مادة واحدة على الأقل')
       return
     }
-
     if (minHoursWeek > maxHoursWeek) {
       setError('الحد الأدنى للساعات لا يمكن أن يكون أكبر من الحد الأقصى')
       return
     }
-
     const activeAssignments = assignments.filter(a => a.enabled)
     if (activeAssignments.length === 0) {
       setError('يجب اختيار قسم واحد على الأقل لكل مادة')
@@ -234,7 +265,6 @@ export function EditTeacherForm({ teacher, schoolId, onSaved, onCancel, onDelete
 
     setSaving(true)
 
-    // 1. تحديث بيانات الأستاذ
     const { error: teacherErr } = await supabase
       .from('teachers')
       .update({
@@ -255,19 +285,12 @@ export function EditTeacherForm({ teacher, schoolId, onSaved, onCancel, onDelete
       return
     }
 
-    // 2. حذف الروابط القديمة
     await supabase.from('teacher_subjects').delete().eq('teacher_id', teacher.id)
     await supabase.from('teacher_classes').delete().eq('teacher_id', teacher.id)
 
-    // 3. إضافة الروابط الجديدة (المواد)
     const { error: subjErr } = await supabase
       .from('teacher_subjects')
-      .insert(
-        selectedSubjects.map(sid => ({
-          teacher_id: teacher.id,
-          subject_id: sid,
-        }))
-      )
+      .insert(selectedSubjects.map(sid => ({ teacher_id: teacher.id, subject_id: sid })))
 
     if (subjErr) {
       setSaving(false)
@@ -275,7 +298,6 @@ export function EditTeacherForm({ teacher, schoolId, onSaved, onCancel, onDelete
       return
     }
 
-    // 4. إضافة الروابط الجديدة (الأقسام)
     const { error: classErr } = await supabase
       .from('teacher_classes')
       .insert(
@@ -289,26 +311,18 @@ export function EditTeacherForm({ teacher, schoolId, onSaved, onCancel, onDelete
       )
 
     setSaving(false)
-
     if (classErr) {
       setError(classErr.message)
       return
     }
-
     onSaved()
   }
 
   async function handleDelete() {
     setSaving(true)
-
     await supabase.from('teacher_subjects').delete().eq('teacher_id', teacher.id)
     await supabase.from('teacher_classes').delete().eq('teacher_id', teacher.id)
-
-    const { error: err } = await supabase
-      .from('teachers')
-      .delete()
-      .eq('id', teacher.id)
-
+    const { error: err } = await supabase.from('teachers').delete().eq('id', teacher.id)
     setSaving(false)
     if (err) {
       setError(err.message)
@@ -329,61 +343,31 @@ export function EditTeacherForm({ teacher, schoolId, onSaved, onCancel, onDelete
         </div>
 
         <form onSubmit={handleSubmit}>
-          {/* البيانات الأساسية */}
           <div style={grid2Style}>
             <label style={labelStyle}>
               اللقب *
-              <input
-                type="text"
-                value={lastName}
-                onChange={(e) => setLastName(e.target.value)}
-                style={inputStyle}
-                autoFocus
-              />
+              <input type="text" value={lastName} onChange={(e) => setLastName(e.target.value)} style={inputStyle} autoFocus />
             </label>
-
             <label style={labelStyle}>
               الاسم *
-              <input
-                type="text"
-                value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
-                style={inputStyle}
-              />
+              <input type="text" value={firstName} onChange={(e) => setFirstName(e.target.value)} style={inputStyle} />
             </label>
           </div>
 
           <div style={grid2Style}>
             <label style={labelStyle}>
               البريد الإلكتروني
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                style={inputStyle}
-                dir="ltr"
-              />
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} style={inputStyle} dir="ltr" />
             </label>
-
             <label style={labelStyle}>
               الهاتف
-              <input
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                style={inputStyle}
-                dir="ltr"
-              />
+              <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} style={inputStyle} dir="ltr" />
             </label>
           </div>
 
           <label style={labelStyle}>
             نوع التوظيف *
-            <select
-              value={contractType}
-              onChange={(e) => setContractType(e.target.value as any)}
-              style={inputStyle}
-            >
+            <select value={contractType} onChange={(e) => setContractType(e.target.value as any)} style={inputStyle}>
               <option value="permanent">🟢 دائم</option>
               <option value="contract">🟡 متعاقد</option>
               <option value="vacation">🔵 استخلاف</option>
@@ -395,43 +379,19 @@ export function EditTeacherForm({ teacher, schoolId, onSaved, onCancel, onDelete
             <div style={grid3Style}>
               <label style={labelStyle}>
                 الحد الأدنى أسبوعيًا
-                <input
-                  type="number"
-                  min={0}
-                  max={40}
-                  value={minHoursWeek}
-                  onChange={(e) => setMinHoursWeek(Number(e.target.value))}
-                  style={inputStyle}
-                />
+                <input type="number" min={0} max={40} value={minHoursWeek} onChange={(e) => setMinHoursWeek(Number(e.target.value))} style={inputStyle} />
               </label>
-
               <label style={labelStyle}>
                 الحد الأقصى أسبوعيًا
-                <input
-                  type="number"
-                  min={0}
-                  max={40}
-                  value={maxHoursWeek}
-                  onChange={(e) => setMaxHoursWeek(Number(e.target.value))}
-                  style={inputStyle}
-                />
+                <input type="number" min={0} max={40} value={maxHoursWeek} onChange={(e) => setMaxHoursWeek(Number(e.target.value))} style={inputStyle} />
               </label>
-
               <label style={labelStyle}>
                 الحد الأقصى يوميًا
-                <input
-                  type="number"
-                  min={0}
-                  max={10}
-                  value={maxHoursDay}
-                  onChange={(e) => setMaxHoursDay(Number(e.target.value))}
-                  style={inputStyle}
-                />
+                <input type="number" min={0} max={10} value={maxHoursDay} onChange={(e) => setMaxHoursDay(Number(e.target.value))} style={inputStyle} />
               </label>
             </div>
           </fieldset>
 
-          {/* المواد */}
           <div style={{ marginTop: 10, marginBottom: 10 }}>
             <div style={{ fontWeight: 'bold', marginBottom: 8, fontSize: 14 }}>
               📚 المواد التي يدرّسها * ({selectedSubjects.length} مختارة)
@@ -464,7 +424,6 @@ export function EditTeacherForm({ teacher, schoolId, onSaved, onCancel, onDelete
             </div>
           </div>
 
-          {/* الأقسام */}
           {assignments.length > 0 && (
             <div style={{ marginBottom: 10 }}>
               <div style={{ fontWeight: 'bold', marginBottom: 8, fontSize: 14 }}>
@@ -489,14 +448,16 @@ export function EditTeacherForm({ teacher, schoolId, onSaved, onCancel, onDelete
                     <div style={{ flex: 1, fontWeight: a.enabled ? 'bold' : 'normal', fontSize: 13 }}>
                       {a.class_name}
                     </div>
-                    <div style={{
-                      fontSize: 11,
-                      color: '#6366f1',
-                      background: '#e0e7ff',
-                      padding: '2px 6px',
-                      borderRadius: 4,
-                      fontWeight: 'bold'
-                    }}>
+                    <div
+                      style={{
+                        fontSize: 11,
+                        color: '#6366f1',
+                        background: '#e0e7ff',
+                        padding: '2px 6px',
+                        borderRadius: 4,
+                        fontWeight: 'bold',
+                      }}
+                    >
                       {a.subject_name}
                     </div>
                     <input
@@ -552,11 +513,7 @@ export function EditTeacherForm({ teacher, schoolId, onSaved, onCancel, onDelete
                   إلغاء
                 </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(true)}
-                style={deleteBtnOutlineStyle}
-              >
+              <button type="button" onClick={() => setConfirmDelete(true)} style={deleteBtnOutlineStyle}>
                 🗑️ حذف
               </button>
             </div>
@@ -571,116 +528,206 @@ export function EditTeacherForm({ teacher, schoolId, onSaved, onCancel, onDelete
 // الأنماط
 // ============================================================
 const overlayStyle: React.CSSProperties = {
-  position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
-  display: 'flex', alignItems: 'center', justifyContent: 'center',
-  zIndex: 1000, padding: 20,
+  position: 'fixed',
+  inset: 0,
+  background: 'rgba(0,0,0,0.5)',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  zIndex: 1000,
+  padding: 20,
 }
 
 const modalStyle: React.CSSProperties = {
-  background: 'white', padding: 30, borderRadius: 12,
-  width: 720, maxWidth: '100%', maxHeight: '92vh',
-  overflowY: 'auto', boxShadow: '0 20px 50px rgba(0,0,0,0.3)',
-  direction: 'rtl', fontFamily: 'Arial',
+  background: 'white',
+  padding: 30,
+  borderRadius: 12,
+  width: 720,
+  maxWidth: '100%',
+  maxHeight: '92vh',
+  overflowY: 'auto',
+  boxShadow: '0 20px 50px rgba(0,0,0,0.3)',
+  direction: 'rtl',
+  fontFamily: 'Arial',
 }
 
 const headerStyle: React.CSSProperties = {
-  display: 'flex', justifyContent: 'space-between',
-  alignItems: 'center', marginBottom: 20,
+  display: 'flex',
+  justifyContent: 'space-between',
+  alignItems: 'center',
+  marginBottom: 20,
 }
 
 const closeBtnStyle: React.CSSProperties = {
-  background: 'transparent', border: 'none', fontSize: 28,
-  cursor: 'pointer', color: '#64748b', lineHeight: 1, padding: 0,
-  width: 30, height: 30,
+  background: 'transparent',
+  border: 'none',
+  fontSize: 28,
+  cursor: 'pointer',
+  color: '#64748b',
+  lineHeight: 1,
+  padding: 0,
+  width: 30,
+  height: 30,
 }
 
 const labelStyle: React.CSSProperties = {
-  display: 'block', marginBottom: 14, fontWeight: 'bold',
-  fontSize: 14, color: '#1e293b',
+  display: 'block',
+  marginBottom: 14,
+  fontWeight: 'bold',
+  fontSize: 14,
+  color: '#1e293b',
 }
 
 const inputStyle: React.CSSProperties = {
-  display: 'block', width: '100%', padding: 10, marginTop: 6,
-  fontSize: 15, border: '1px solid #cbd5e1', borderRadius: 6,
-  boxSizing: 'border-box', fontFamily: 'inherit',
+  display: 'block',
+  width: '100%',
+  padding: 10,
+  marginTop: 6,
+  fontSize: 15,
+  border: '1px solid #cbd5e1',
+  borderRadius: 6,
+  boxSizing: 'border-box',
+  fontFamily: 'inherit',
 }
 
 const grid2Style: React.CSSProperties = {
-  display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12,
+  display: 'grid',
+  gridTemplateColumns: '1fr 1fr',
+  gap: 12,
 }
 
 const grid3Style: React.CSSProperties = {
-  display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10,
+  display: 'grid',
+  gridTemplateColumns: '1fr 1fr 1fr',
+  gap: 10,
 }
 
 const fieldsetStyle: React.CSSProperties = {
-  border: '1px solid #e2e8f0', borderRadius: 8,
-  padding: '10px 15px 15px', marginBottom: 14,
+  border: '1px solid #e2e8f0',
+  borderRadius: 8,
+  padding: '10px 15px 15px',
+  marginBottom: 14,
 }
 
 const legendStyle: React.CSSProperties = {
-  fontWeight: 'bold', fontSize: 14, color: '#1e293b', padding: '0 6px',
+  fontWeight: 'bold',
+  fontSize: 14,
+  color: '#1e293b',
+  padding: '0 6px',
 }
 
 const subjectsBoxStyle: React.CSSProperties = {
-  border: '1px solid #cbd5e1', borderRadius: 6, padding: 12,
-  maxHeight: 120, overflowY: 'auto', background: '#f8fafc',
-  display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8,
+  border: '1px solid #cbd5e1',
+  borderRadius: 6,
+  padding: 12,
+  maxHeight: 120,
+  overflowY: 'auto',
+  background: '#f8fafc',
+  display: 'grid',
+  gridTemplateColumns: '1fr 1fr',
+  gap: 8,
 }
 
 const classesBoxStyle: React.CSSProperties = {
-  border: '1px solid #cbd5e1', borderRadius: 6, padding: 8,
-  maxHeight: 300, overflowY: 'auto', background: '#f8fafc',
-  display: 'flex', flexDirection: 'column', gap: 4,
+  border: '1px solid #cbd5e1',
+  borderRadius: 6,
+  padding: 8,
+  maxHeight: 300,
+  overflowY: 'auto',
+  background: '#f8fafc',
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 4,
 }
 
 const classRowStyle: React.CSSProperties = {
-  display: 'flex', alignItems: 'center', gap: 8,
-  padding: '6px 8px', borderRadius: 4,
+  display: 'flex',
+  alignItems: 'center',
+  gap: 8,
+  padding: '6px 8px',
+  borderRadius: 4,
 }
 
 const checkboxLabelStyle: React.CSSProperties = {
-  display: 'flex', alignItems: 'center', cursor: 'pointer',
-  fontSize: 13, padding: '4px 8px', borderRadius: 4,
-  background: 'white', border: '1px solid #e2e8f0',
+  display: 'flex',
+  alignItems: 'center',
+  cursor: 'pointer',
+  fontSize: 13,
+  padding: '4px 8px',
+  borderRadius: 4,
+  background: 'white',
+  border: '1px solid #e2e8f0',
 }
 
 const errorStyle: React.CSSProperties = {
-  background: '#fee2e2', color: '#991b1b', padding: 10,
-  borderRadius: 6, fontSize: 13, marginBottom: 10,
+  background: '#fee2e2',
+  color: '#991b1b',
+  padding: 10,
+  borderRadius: 6,
+  fontSize: 13,
+  marginBottom: 10,
 }
 
 const confirmBoxStyle: React.CSSProperties = {
-  background: '#fef2f2', border: '1px solid #fecaca',
-  padding: 15, borderRadius: 8, marginTop: 15,
+  background: '#fef2f2',
+  border: '1px solid #fecaca',
+  padding: 15,
+  borderRadius: 8,
+  marginTop: 15,
 }
 
 const actionsStyle: React.CSSProperties = {
-  display: 'flex', gap: 10, marginTop: 20,
-  justifyContent: 'space-between', alignItems: 'center',
+  display: 'flex',
+  gap: 10,
+  marginTop: 20,
+  justifyContent: 'space-between',
+  alignItems: 'center',
 }
 
 const primaryBtnStyle: React.CSSProperties = {
-  flex: 1, background: '#3B82F6', color: 'white', border: 'none',
-  padding: 12, borderRadius: 6, cursor: 'pointer',
-  fontSize: 15, fontWeight: 'bold', fontFamily: 'inherit',
+  flex: 1,
+  background: '#3B82F6',
+  color: 'white',
+  border: 'none',
+  padding: 12,
+  borderRadius: 6,
+  cursor: 'pointer',
+  fontSize: 15,
+  fontWeight: 'bold',
+  fontFamily: 'inherit',
 }
 
 const secondaryBtnStyle: React.CSSProperties = {
-  background: '#e2e8f0', color: '#1e293b', border: 'none',
-  padding: '12px 20px', borderRadius: 6, cursor: 'pointer',
-  fontSize: 15, fontFamily: 'inherit',
+  background: '#e2e8f0',
+  color: '#1e293b',
+  border: 'none',
+  padding: '12px 20px',
+  borderRadius: 6,
+  cursor: 'pointer',
+  fontSize: 15,
+  fontFamily: 'inherit',
 }
 
 const deleteBtnStyle: React.CSSProperties = {
-  background: '#dc2626', color: 'white', border: 'none',
-  padding: '10px 20px', borderRadius: 6, cursor: 'pointer',
-  fontSize: 14, fontWeight: 'bold', fontFamily: 'inherit',
+  background: '#dc2626',
+  color: 'white',
+  border: 'none',
+  padding: '10px 20px',
+  borderRadius: 6,
+  cursor: 'pointer',
+  fontSize: 14,
+  fontWeight: 'bold',
+  fontFamily: 'inherit',
 }
 
 const deleteBtnOutlineStyle: React.CSSProperties = {
-  background: 'transparent', color: '#dc2626',
-  border: '1px solid #dc2626', padding: '10px 16px',
-  borderRadius: 6, cursor: 'pointer', fontSize: 14,
-  fontWeight: 'bold', fontFamily: 'inherit',
+  background: 'transparent',
+  color: '#dc2626',
+  border: '1px solid #dc2626',
+  padding: '10px 16px',
+  borderRadius: 6,
+  cursor: 'pointer',
+  fontSize: 14,
+  fontWeight: 'bold',
+  fontFamily: 'inherit',
 }

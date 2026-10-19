@@ -11,6 +11,8 @@ type Subject = {
 type ClassRow = {
   id: number
   name: string
+  level_id: number | null
+  levels: { name: string; order_index: number }[] | null
 }
 
 type ClassAssignment = {
@@ -90,11 +92,10 @@ export function AddTeacherForm({ schoolId, onSaved, onCancel }: Props) {
         .eq('school_id', schoolId)
         .order('name')
 
-      const { data: classesData } = await supabase
+         const { data: classesData } = await supabase
         .from('classes')
-        .select('id, name')
+        .select('id, name, level_id, levels(name, order_index)')
         .eq('school_id', schoolId)
-        .order('name')
 
       setSubjects(subjectsData || [])
       setClasses(classesData || [])
@@ -104,9 +105,20 @@ export function AddTeacherForm({ schoolId, onSaved, onCancel }: Props) {
   }, [schoolId])
 
   // عند تغيير المواد المختارة → نعيد بناء قائمة الأقسام
+  // عند تغيير المواد المختارة → نعيد بناء قائمة الأقسام
   useEffect(() => {
     const newAssignments: ClassAssignment[] = []
-    for (const cls of classes) {
+    
+    // 1. ترتيب الأقسام حسب المستوى (order_index) ثم الاسم
+        const sortedClasses = [...classes].sort((a, b) => {
+      const orderA = a.levels?.[0]?.order_index ?? 999
+      const orderB = b.levels?.[0]?.order_index ?? 999
+      if (orderA !== orderB) return orderA - orderB
+      return a.name.localeCompare(b.name, 'ar')
+    })
+
+    // 2. بناء المهام بالترتيب
+    for (const cls of sortedClasses) {
       for (const subjectId of selectedSubjects) {
         const subj = subjects.find(s => s.id === subjectId)
         if (!subj) continue

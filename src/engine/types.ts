@@ -27,12 +27,16 @@ export type ClassRow = {
   track_id: number | null
 }
 
+// نوع القاعة المطلوبة للمادة: null = قاعة عادية (القسم نفسه)
+export type RequiredRoomType = 'lab' | 'gym' | null
+
 export type Subject = {
   id: number
   name: string
   code: string | null
   color: string | null
   school_id: string | null
+  required_room_type?: RequiredRoomType   // ← جديد (عمود في جدول subjects)
 }
 
 export type Teacher = {
@@ -67,11 +71,32 @@ export type SubjectHour = {
 }
 
 // فسحة محددة (بعد التجميع)
+// ملاحظة: نفس البنية تُستعمل لحجب أي وقت لا يداوم فيه القسم
+// (نهاية يوم قصير، الفوج المسائي في نظام الدوامين...)
 export type BreakSlot = {
   class_id: number
   day: number
   start_slot: number    // 1..38
   end_slot: number      // 1..38
+}
+
+// ← جديد: قاعة
+export type RoomType = 'regular' | 'lab' | 'gym'
+
+export type Room = {
+  id: string
+  name: string
+  room_type: RoomType
+  capacity: number | null
+  school_id: string | null
+}
+
+// ← جديد: عطلة/عدم توفر أستاذ (يوم كامل = 1..SLOTS_PER_DAY)
+export type TeacherUnavailability = {
+  teacher_id: string
+  day: number
+  start_slot: number
+  end_slot: number
 }
 
 // مهمة توزيع: "أستاذ X يدرّس مادة Y لقسم Z"
@@ -80,9 +105,14 @@ export type Assignment = {
   subject_id: number
   teacher_id: string
   sessions_needed: number   // عدد الحصص المطلوبة
-  session_duration: number  // مدة الحصة (slots)
+  session_duration: number  // أطول حصة (slots) — للتوافق مع الكود القديم
   is_lab: boolean
+  durations?: number[]      // ← جديد: مدة كل حصة بالخانات (مجموعها = الحجم الأسبوعي بدقة)
+  is_core?: boolean         // ← جديد: مادة أساسية (حجم ساعي كبير)
 }
+
+// ← جديد: مهمة لم تُوزّع مع سبب الفشل
+export type UnplacedAssignment = Assignment & { reason: string }
 
 // الحصة بعد التوزيع النهائي
 export type ScheduledEntry = {
@@ -92,8 +122,21 @@ export type ScheduledEntry = {
   day: number
   start_slot: number
   duration_slots: number
-  room: string | null
+  room: string | null       // اسم القاعة
+  room_id?: string | null   // ← جديد
   is_break: boolean
+}
+
+// ← جديد: خيارات المحرّك (كلها اختيارية)
+export type GenerationOptions = {
+  timeBudgetMs?: number            // أقصى زمن للبحث (افتراضي 4000)
+  maxAttempts?: number             // أقصى عدد محاولات (افتراضي 40)
+  polishAttempts?: number          // محاولات تحسين إضافية بعد أول حل كامل (افتراضي 4)
+  seed?: number                    // لنتائج قابلة للتكرار
+  autoAssignMissing?: boolean      // إسناد أستاذ تلقائياً للمواد التي بلا أستاذ (افتراضي true)
+  coreThresholdMinutes?: number    // الحجم الأسبوعي الذي تُعتبر بعده المادة أساسية (افتراضي 180)
+  allowConsecutiveDouble?: boolean // السماح بحصتين متتاليتين في اليوم للمواد الأساسية (افتراضي true)
+  assignRegularRooms?: boolean     // إسناد قاعات عادية إن وُجدت في جدول rooms (افتراضي true)
 }
 
 // مدخلات المحرّك (كل ما يحتاجه ليبدأ العمل)
@@ -104,23 +147,30 @@ export type GenerationInput = {
   subjects: Subject[]
   teachers: Teacher[]
   teacherSubjects: TeacherSubject[]
-  teacherClasses: TeacherClass[]   // ← هذا السطر
+  teacherClasses: TeacherClass[]
   subjectHours: SubjectHour[]
   breaks: BreakSlot[]
+  rooms: Room[]                                  // ← جديد
+  teacherUnavailability: TeacherUnavailability[] // ← جديد
+  loadWarnings?: string[]                        // ← جديد
+  options?: GenerationOptions                    // ← جديد
 }
 
 // مخرجات المحرّك
 export type GenerationResult = {
   entries: ScheduledEntry[]
-  unplaced: Assignment[]
+  unplaced: UnplacedAssignment[]
   stats: {
     total_assignments: number
     placed: number
     unplaced: number
     duration_ms: number
+    attempts: number           // ← جديد
   }
-  classNames: { [id: number]: string }       // ← جديد
-  subjectNames: { [id: number]: string }     // ← جديد
+  classNames: { [id: number]: string }
+  subjectNames: { [id: number]: string }
+  warnings: string[]           // ← جديد: مشاكل في البيانات قبل التوزيع
+  autoAssigned: { class_id: number; subject_id: number; teacher_id: string }[] // ← جديد
 }
 
 // ============================================================
