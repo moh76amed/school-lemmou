@@ -563,3 +563,79 @@ dir *.md             # عرض ملفات markdown
   - `src/components/GeneratePage.tsx` — زر التوليد + المعاينة
 
 ### 📁 الملفات المُحدَّثة في هذه الجلسة:
+
+
+## 📅 جلسة 19/10/2026 (المحرّك)
+
+### ✅ ما أُنجز:
+
+#### إنشاء مجلد `src/engine/`:
+- [x] **`types.ts`** — الأنواع الأساسية:
+  - `School`, `Level`, `ClassRow`, `Subject`, `Teacher`
+  - `TeacherSubject`, `SubjectHour`, `BreakSlot`
+  - `Assignment`, `ScheduledEntry`
+  - `GenerationInput`, `GenerationResult`
+  - ثوابت: `DAYS_COUNT=5`, `SLOTS_PER_DAY=38`, `SLOT_DURATION_MIN=15`
+
+- [x] **`loader.ts`** — جسر البيانات:
+  - `loadGenerationInput()` — 6 استعلامات Supabase
+  - `validateInput()` — التحقق من البيانات (مواد بدون أستاذ...)
+  - `computeSessionsNeeded()` — دقائق → حصص
+  - `computeDurationSlots()` — دقائق → خانات
+  - `isSlotBlockedByBreak()` — هل الخانة فسحة؟
+  - `getBreaksForClass()` — فسح قسم في يوم
+
+- [x] **`scheduler.ts`** — القلب النابض:
+  - `generateTimetable()` — الخوارزمية الرئيسية
+  - `buildAssignments()` — بناء المهام
+  - `tryPlaceOne()` — محاولة وضع حصة
+  - `canPlace()` — فحص القيود
+  - `markPlacement()` — تحديث الشبكات
+  - **استراتيجية:** Greedy + Backtracking
+  - **ترتيب:** الأصعب أولاً (المخابر + الحصص الأكثر)
+  - **شبكات:** `classGrid` + `teacherGrid` (O(1) فحص)
+  - **حدود الأستاذ:** يومي + أسبوعي
+
+- [x] **`generator.ts`** — الواجهة الرئيسية:
+  - `generate(schoolId, schoolType)` — يُنسّق العملية
+  - `saveTimetable(schoolId, result, supabase)` — يحفظ في `timetable_entries`
+
+#### إنشاء `GeneratePage.tsx`:
+- [x] **واجهة التوليد:**
+  - اختيار المؤسسة (dropdown)
+  - زر `🚀 ابدأ التوليد`
+  - عرض الإحصائيات (المدة، الإجمالي، الموزّع، غير الموزّع)
+  - زر `💾 حفظ التوقيت`
+  - معاينة التوقيت (أول 5 أقسام × 5 أيام)
+- [x] **مكون `GenerationPreview`:**
+  - يعرض الحصص لكل قسم
+  - أوقات بصيغة `HH:MM`
+
+#### Git/GitHub:
+- [x] commits مرفوعة:
+  - `Add engine types and loader`
+  - `Add scheduler engine with greedy backtracking`
+  - `Add generator and GeneratePage UI for timetable generation`
+
+### 🎯 الخطوة التالية:
+- [ ] **ربط `GeneratePage` بـ `App.tsx` + `Layout.tsx`**
+  - إضافة `'generate'` لـ `Page` type
+  - إضافة زر `🚀 توليد التوقيت` في الشريط الجانبي
+- [ ] **اختبار أول توليد حقيقي** على "مخرف عمر"
+- [ ] **حل مشاكل التوزيع** (إن وُجدت)
+- [ ] **إكمال بيانات الثانوي** (أساتذة + حجم ساعي)
+- [ ] **النشر على Vercel** (بعد الاختبار الكامل)
+
+### 📝 ملاحظات تقنية:
+- **الخوارزمية:** Greedy + Backtracking
+  - يبدأ بالأصعب (المخابر أولاً)
+  - يجرّب كل الأيام والخانات
+  - يتراجع إذا فشل
+- **الأداء المتوقع:** < 1 ثانية لـ 11 قسم × 4 مواد
+- **الحدود:**
+  - `max_hours_per_day` (افتراضي: 6)
+  - `max_hours_per_week` (افتراضي: 30)
+- **الفسح:** يُحترم من `BreakSlot[]`
+- **`unplaced`:** الحصص التي لم تُوزّع (تعارضات)
+
+### 📁 الملفات الجديدة في هذه الجلسة:
