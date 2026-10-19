@@ -639,3 +639,25 @@ dir *.md             # عرض ملفات markdown
 - **`unplaced`:** الحصص التي لم تُوزّع (تعارضات)
 
 ### 📁 الملفات الجديدة في هذه الجلسة:
+
+
+## 📅 جلسة 19/10/2026 (الجزء الثاني) — إصلاح المحرّك
+
+### ✅ ما أُنجز:
+
+#### جدول `teacher_classes` جديد:
+- [x] **إنشاء الجدول:**
+  - `id`, `school_id`, `teacher_id`, `class_id`, `subject_id`, `weekly_minutes`
+  - UNIQUE: `(teacher_id, class_id, subject_id)`
+  - فهارس على `school_id`, `teacher_id`, `class_id`
+- [x] **RLS + GRANT** للجدول
+
+#### تحديث `types.ts`:
+- [x] إضافة `TeacherClass` type:
+  ```typescript
+  export type TeacherClass = {
+    teacher_id: string
+    class_id: number
+    subject_id: number
+    weekly_minutes: number
+  }
