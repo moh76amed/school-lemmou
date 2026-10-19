@@ -661,3 +661,12 @@ dir *.md             # عرض ملفات markdown
     subject_id: number
     weekly_minutes: number
   }
+  
+## 📅 جلسة 19/10/2026 (الجزء الثالث) — عرض الأسماء في التوقيت
+
+### ✅ ما أُنجز:
+
+#### تحديث `types.ts`:
+- [x] إضافة `classNames` إلى `GenerationResult`:
+  ```typescript
+  classNames: { [id: number]: string }

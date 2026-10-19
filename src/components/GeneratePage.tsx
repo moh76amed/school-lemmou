@@ -208,10 +208,12 @@ function GenerationPreview({ result }: { result: GenerationResult }) {
           return a.start_slot - b.start_slot
         })
 
+        const className = result.classNames?.[classId] || `قسم #${classId}`
+
         return (
           <div key={classId} style={classSectionStyle}>
             <h3 style={{ fontSize: 16, margin: '0 0 10px', color: '#1e40af' }}>
-              قسم #{classId} ({entries.length} حصة)
+              📚 {className} ({entries.length} حصة)
             </h3>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8 }}>
@@ -223,16 +225,19 @@ function GenerationPreview({ result }: { result: GenerationResult }) {
                     {dayEntries.length === 0 ? (
                       <div style={emptyDayStyle}>—</div>
                     ) : (
-                      dayEntries.map((e, idx) => (
-                        <div key={idx} style={entryBoxStyle}>
-                          <div style={{ fontSize: 10, color: '#64748b' }}>
-                            {slotToTime(e.start_slot)} - {slotToTime(e.start_slot + e.duration_slots)}
+                      dayEntries.map((e, idx) => {
+                        const subjectName = result.subjectNames?.[e.subject_id] || `مادة #${e.subject_id}`
+                        return (
+                          <div key={idx} style={entryBoxStyle}>
+                            <div style={{ fontSize: 10, color: '#64748b' }}>
+                              {slotToTime(e.start_slot)} - {slotToTime(e.start_slot + e.duration_slots)}
+                            </div>
+                            <div style={{ fontSize: 11, fontWeight: 'bold' }}>
+                              {subjectName}
+                            </div>
                           </div>
-                          <div style={{ fontSize: 11, fontWeight: 'bold' }}>
-                            مادة #{e.subject_id}
-                          </div>
-                        </div>
-                      ))
+                        )
+                      })
                     )}
                   </div>
                 )

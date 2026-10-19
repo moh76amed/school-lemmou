@@ -119,6 +119,8 @@ export type GenerationResult = {
     unplaced: number
     duration_ms: number
   }
+  classNames: { [id: number]: string }       // ← جديد
+  subjectNames: { [id: number]: string }     // ← جديد
 }
 
 // ============================================================

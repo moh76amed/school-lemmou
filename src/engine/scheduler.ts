@@ -91,7 +91,18 @@ export function generateTimetable(input: GenerationInput): GenerationResult {
     }
   }
 
-  const endTime = performance.now()
+    const endTime = performance.now()
+
+  // بناء أسماء الأقسام والمواد
+  const classNames: { [id: number]: string } = {}
+  for (const c of input.classes) {
+    classNames[c.id] = c.name
+  }
+
+  const subjectNames: { [id: number]: string } = {}
+  for (const s of input.subjects) {
+    subjectNames[s.id] = s.name
+  }
 
   return {
     entries: placed,
@@ -102,6 +113,8 @@ export function generateTimetable(input: GenerationInput): GenerationResult {
       unplaced: unplaced.reduce((sum, a) => sum + a.sessions_needed, 0),
       duration_ms: Math.round(endTime - startTime),
     },
+    classNames,
+    subjectNames,
   }
 }
 
