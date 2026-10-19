@@ -5,6 +5,7 @@ import type {
   Subject,
   Teacher,
   TeacherSubject,
+  TeacherClass,
   SubjectHour,
   BreakSlot,
   Stage,
@@ -51,6 +52,18 @@ export async function loadGenerationInput(
 
     if (tsErr) throw new Error(`فشل تحميل ربط الأساتذة بالمواد: ${tsErr.message}`)
     teacherSubjectsData = tsData || []
+  }
+
+    // 4.b تحميل ربط الأستاذ بالقسم
+  let teacherClassesData: any[] = []
+  if (teacherIds.length > 0) {
+    const { data: tcData, error: tcErr } = await supabase
+      .from('teacher_classes')
+      .select('teacher_id, class_id, subject_id, weekly_minutes')
+      .in('teacher_id', teacherIds)
+
+    if (tcErr) throw new Error(`فشل تحميل ربط الأستاذ بالقسم: ${tcErr.message}`)
+    teacherClassesData = tcData || []
   }
 
   // 5. تحميل الحجم الساعي
@@ -103,65 +116,28 @@ export async function loadGenerationInput(
     }))
 
   // 9. التحقق من البيانات
-  validateInput({
+    return {
     schoolId,
     schoolType,
     classes: classesData || [],
     subjects: subjectsData || [],
     teachers: teachersData || [],
     teacherSubjects: teacherSubjectsData,
+    teacherClasses: teacherClassesData,   // ← جديد
     subjectHours,
     breaks,
-  })
+  }
 
-  return {
+    return {
     schoolId,
     schoolType,
     classes: (classesData || []) as ClassRow[],
     subjects: (subjectsData || []) as Subject[],
     teachers: (teachersData || []) as Teacher[],
     teacherSubjects: teacherSubjectsData as TeacherSubject[],
+    teacherClasses: teacherClassesData as TeacherClass[],   // ← جديد
     subjectHours,
     breaks,
-  }
-}
-
-// ============================================================
-// التحقق من صحة البيانات قبل بدء التوليد
-// ============================================================
-function validateInput(input: GenerationInput) {
-  const errors: string[] = []
-
-  if (input.classes.length === 0) {
-    errors.push('❌ لا توجد أقسام')
-  }
-
-  if (input.subjects.length === 0) {
-    errors.push('❌ لا توجد مواد')
-  }
-
-  if (input.teachers.length === 0) {
-    errors.push('❌ لا يوجد أساتذة')
-  }
-
-  if (input.subjectHours.length === 0) {
-    errors.push('❌ لا يوجد حجم ساعي مُدخل')
-  }
-
-  // هل كل مادة لها أستاذ؟
-  const subjectIds = new Set(input.subjects.map(s => s.id))
-  const subjectsWithTeacher = new Set(input.teacherSubjects.map(ts => ts.subject_id))
-  const subjectsWithoutTeacher = [...subjectIds].filter(id => !subjectsWithTeacher.has(id))
-
-  if (subjectsWithoutTeacher.length > 0) {
-    const names = subjectsWithoutTeacher
-      .map(id => input.subjects.find(s => s.id === id)?.name)
-      .filter(Boolean)
-    errors.push(`⚠️ مواد بدون أستاذ: ${names.join('، ')}`)
-  }
-
-  if (errors.length > 0) {
-    throw new Error(`بيانات ناقصة:\n${errors.join('\n')}`)
   }
 }
 

@@ -111,49 +111,22 @@ export function generateTimetable(input: GenerationInput): GenerationResult {
 function buildAssignments(input: GenerationInput): Assignment[] {
   const result: Assignment[] = []
 
-  for (const cls of input.classes) {
-    for (const sh of input.subjectHours) {
-      if (sh.class_id !== cls.id) continue
+  // نستخدم teacher_classes (ربط الأستاذ بالقسم والمادة)
+  for (const tc of input.teacherClasses) {
+    const sessionsNeeded = computeSessionsNeeded(tc.weekly_minutes, 60)
+    const durationSlots = computeDurationSlots(60)
 
-      // إيجاد أستاذ يدرّس هذه المادة
-      const candidates = input.teacherSubjects
-        .filter(ts => ts.subject_id === sh.subject_id)
-        .map(ts => ts.teacher_id)
-
-      if (candidates.length === 0) {
-        console.warn(
-          `⚠️ مادة ${sh.subject_id} في قسم ${cls.id} بدون أستاذ`
-        )
-        continue
-      }
-
-      // نأخذ أول أستاذ متاح (الأفضل: الأقل تحميلًا)
-      const teacherId = pickBestTeacher(candidates)
-
-      const sessionsNeeded = computeSessionsNeeded(
-        sh.weekly_minutes,
-        sh.session_minutes
-      )
-      const durationSlots = computeDurationSlots(sh.session_minutes)
-
-      result.push({
-        class_id: cls.id,
-        subject_id: sh.subject_id,
-        teacher_id: teacherId,
-        sessions_needed: sessionsNeeded,
-        session_duration: durationSlots,
-        is_lab: false,
-      })
-    }
+    result.push({
+      class_id: tc.class_id,
+      subject_id: tc.subject_id,
+      teacher_id: tc.teacher_id,
+      sessions_needed: sessionsNeeded,
+      session_duration: durationSlots,
+      is_lab: false,
+    })
   }
 
   return result
-}
-
-// اختيار أفضل أستاذ (الأقل تحميلًا — بسيط حاليًا)
-function pickBestTeacher(candidates: string[]): string {
-  // نأخذ أول أستاذ (يمكن تحسينه لاحقًا بتوزيع الأحمال)
-  return candidates[0]
 }
 
 // ============================================================

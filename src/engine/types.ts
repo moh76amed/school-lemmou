@@ -50,6 +50,14 @@ export type TeacherSubject = {
   subject_id: number
 }
 
+// ربط الأستاذ بالقسم والمادة
+export type TeacherClass = {
+  teacher_id: string
+  class_id: number
+  subject_id: number
+  weekly_minutes: number
+}
+
 // بيانات الحجم الساعي
 export type SubjectHour = {
   class_id: number
@@ -96,6 +104,7 @@ export type GenerationInput = {
   subjects: Subject[]
   teachers: Teacher[]
   teacherSubjects: TeacherSubject[]
+  teacherClasses: TeacherClass[]   // ← هذا السطر
   subjectHours: SubjectHour[]
   breaks: BreakSlot[]
 }
