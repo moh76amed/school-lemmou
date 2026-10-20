@@ -245,12 +245,20 @@ export function generateTimetable(input: GenerationInput): GenerationResult {
 //  - المواد التي بلا أستاذ تُسند تلقائياً إلى أقل المختصين حملاً
 // ============================================================
 function splitDurations(weeklyMinutes: number, sessionMinutes: number): number[] {
-  const totalSlots = Math.max(1, Math.ceil(weeklyMinutes / SLOT_DURATION_MIN))
-  const sessionLen = Math.max(SLOT_DURATION_MIN, sessionMinutes)
-  const n = Math.max(1, Math.ceil(weeklyMinutes / sessionLen))
+  if (weeklyMinutes <= 0) return []
+  const slot = SLOT_DURATION_MIN // 15
+
+  // إذا كان الحجم يقبل القسمة تماماً (مثلاً 120 د ÷ 60 د)، نعطي حصصاً متساوية
+  if (weeklyMinutes % sessionMinutes === 0) {
+    return Array(weeklyMinutes / sessionMinutes).fill(sessionMinutes / slot)
+  }
+
+  // وإلا نوزع بالتساوي (مثلاً 90 د ستكون 45 + 45 وليس 60 + 30)
+  const n = Math.round(weeklyMinutes / sessionMinutes) || 1
+  const totalSlots = Math.ceil(weeklyMinutes / slot)
   const base = Math.floor(totalSlots / n)
   const extra = totalSlots % n
-  return Array.from({ length: n }, (_, i) => base + (i < extra ? 1 : 0)).filter(x => x > 0)
+  return Array.from({ length: n }, (_, i) => base + (i < extra ? 1 : 0))
 }
 
 function buildAssignments(
@@ -581,6 +589,7 @@ function roomFree(st: State, room: Room, day: number, start: number, end: number
   return true
 }
 
+// 1. صحح القاعات: في الابتدائي لا تحجز القاعة العادية
 function pickRoom(
   ctx: Ctx,
   st: State,
@@ -590,35 +599,32 @@ function pickRoom(
   end: number
 ): { ok: boolean; room: Room | null } {
   const req = requiredRoomType(ctx, a)
-  let pool: Room[]
-
+  
   if (req !== null && ctx.rooms[req].length > 0) {
-    pool = ctx.rooms[req]
-  } else if (req === null && ctx.opts.assignRegularRooms && ctx.rooms.regular.length > 0) {
-    pool = ctx.rooms.regular
-  } else {
-    // المدرسة بلا هذا النوع من القاعات: الحصة تُعطى في قاعة القسم
-    return { ok: true, room: null }
+    // مخبر / قاعة رياضة - مورد مشترك فعلا
+    for (const r of ctx.rooms[req]) {
+      if (roomFree(st, r, day, start, end)) return { ok: true, room: r }
+    }
+    return { ok: false, room: null }
   }
+  
+  // مادة عادية في الابتدائي -> كل قسم في قاعته، لا حجز
+  if (ctx.input.schoolType === 'primary') return { ok: true, room: null }
 
-  const students = ctx.classMap.get(a.class_id)?.student_count ?? 0
-  const homeId = req === null ? st.classHome.get(a.class_id) : undefined
-
-  // الأفضلية: قاعة القسم المعتادة، ثم القاعات التي تتسع للتلاميذ
-  const ordered = [...pool].sort((x, y) => {
-    const hx = x.id === homeId ? 0 : 1
-    const hy = y.id === homeId ? 0 : 1
-    if (hx !== hy) return hx - hy
-    const fx = !x.capacity || !students || x.capacity >= students ? 0 : 1
-    const fy = !y.capacity || !students || y.capacity >= students ? 0 : 1
-    if (fx !== fy) return fx - fy
-    return x.id.localeCompare(y.id)
-  })
-
-  for (const r of ordered) {
-    if (roomFree(st, r, day, start, end)) return { ok: true, room: r }
+  // متوسط / ثانوي -> قاعات عادية مشتركة
+  if (ctx.opts.assignRegularRooms && ctx.rooms.regular.length > 0) {
+    const homeId = st.classHome.get(a.class_id)
+    const ordered = [...ctx.rooms.regular].sort((x, y) => {
+      const hx = x.id === homeId ? 0 : 1
+      const hy = y.id === homeId ? 0 : 1
+      return hx - hy
+    })
+    for (const r of ordered) {
+      if (roomFree(st, r, day, start, end)) return { ok: true, room: r }
+    }
+    return { ok: false, room: null }
   }
-  return { ok: false, room: null }
+  return { ok: true, room: null }
 }
 
 // ------------------------------------------------------------
@@ -748,7 +754,7 @@ function findPlacement(
       if (csDay[day] > 0) {
         const adjacent = csGrid[day][start - 1] || csGrid[day][end + 1]
         if (adjacent && ctx.opts.allowConsecutiveDouble && a.is_core) score += 120
-        else score += 1000
+        else score += 400
       }
 
       // ب) توازن حمل القسم والأستاذ بين الأيام
@@ -835,12 +841,15 @@ function commit(
     csGrid[p.day][s] = true
   }
 
-  if (p.room) {
+  // احجز القاعة فقط لو كانت مخبر/رياضة (لأن العادية في الابتدائي خاصة بكل قسم)
+  if (p.room && p.room.room_type !== 'regular') {
     const rg = ensure(st.roomGrid, p.room.id, newGrid)
     for (let s = p.start; s <= end; s++) rg[p.day][s] = true
-    if (p.room.room_type === 'regular' && !st.classHome.has(a.class_id)) {
-      st.classHome.set(a.class_id, p.room.id)
-    }
+  }
+
+  // إذا كانت عادية نحفظها كقاعة القسم المفضلة فقط (دون حجزها)
+  if (p.room && p.room.room_type === 'regular' && !st.classHome.has(a.class_id)) {
+    st.classHome.set(a.class_id, p.room.id)
   }
 
   ensure(st.classDay, a.class_id, zeros)[p.day] += d
