@@ -10,6 +10,7 @@ import { BreakManager } from './BreakManager'
 import { AddTrackForm } from './AddTrackForm'
 import { EditClassForm } from './EditClassForm'
 import { EditTrackForm } from './EditTrackForm'
+import { ClassScheduleManager } from './ClassScheduleManager' // <-- إضافة استيراد الملف الجديد
 
 type School = {
   id: string
@@ -25,7 +26,7 @@ type Subject = {
   school_id: string | null
 }
 
-type Tab = 'subjects' | 'classes' | 'tracks' | 'teachers' | 'hours' | 'breaks' | 'settings'
+type Tab = 'subjects' | 'classes' | 'tracks' | 'teachers' | 'hours' | 'breaks' | 'schedule' | 'settings' // <-- إضافة 'schedule'
 
 export function SchoolDataPage() {
   const [schools, setSchools] = useState<School[]>([])
@@ -106,7 +107,7 @@ export function SchoolDataPage() {
             >
               🎓 الأقسام
             </button>
-                {selectedSchool?.school_type === 'secondary' && (
+            {selectedSchool?.school_type === 'secondary' && (
               <button
                 onClick={() => setActiveTab('tracks')}
                 style={activeTab === 'tracks' ? { ...tabStyle, ...tabActiveStyle } : tabStyle}
@@ -120,17 +121,24 @@ export function SchoolDataPage() {
             >
               👨‍🏫 الأساتذة
             </button>
-                        <button
+            <button
               onClick={() => setActiveTab('hours')}
               style={activeTab === 'hours' ? { ...tabStyle, ...tabActiveStyle } : tabStyle}
             >
               ⏱️ الحجم الساعي
             </button>
-                        <button
+            <button
               onClick={() => setActiveTab('breaks')}
               style={activeTab === 'breaks' ? { ...tabStyle, ...tabActiveStyle } : tabStyle}
             >
               ☕ الفسح
+            </button>
+            {/* التبويبة الجديدة */}
+            <button
+              onClick={() => setActiveTab('schedule')}
+              style={activeTab === 'schedule' ? { ...tabStyle, ...tabActiveStyle } : tabStyle}
+            >
+              ⏰ أوقات الدوام
             </button>
             <button
               onClick={() => setActiveTab('settings')}
@@ -142,29 +150,33 @@ export function SchoolDataPage() {
 
           {/* محتوى التبويبة */}
           <div style={tabContentStyle}>
-                           {activeTab === 'subjects' && (
+            {activeTab === 'subjects' && (
               <SubjectsTab schoolId={selectedSchoolId} />
             )}
-                            {activeTab === 'classes' && selectedSchool && (
+            {activeTab === 'classes' && selectedSchool && (
               <ClassesTab 
                 schoolId={selectedSchoolId} 
                 schoolType={selectedSchool.school_type}
               />
             )}
-              {activeTab === 'tracks' && selectedSchool?.school_type === 'secondary' && (
+            {activeTab === 'tracks' && selectedSchool?.school_type === 'secondary' && (
               <TracksTab schoolId={selectedSchoolId} />
             )}
             {activeTab === 'teachers' && (
               <TeachersTab schoolId={selectedSchoolId} />
             )}
-                                   {activeTab === 'hours' && selectedSchool && (
+            {activeTab === 'hours' && selectedSchool && (
               <SubjectHoursTab 
                 schoolId={selectedSchoolId} 
                 schoolType={selectedSchool.school_type} 
               />
             )}
-                        {activeTab === 'breaks' && (
+            {activeTab === 'breaks' && (
               <BreakManager schoolId={selectedSchoolId} />
+            )}
+            {/* ربط التبويبة الجديدة */}
+            {activeTab === 'schedule' && (
+              <ClassScheduleManager schoolId={selectedSchoolId} />
             )}
             {activeTab === 'settings' && <PlaceholderTab label="الإعدادات" />}
           </div>
@@ -208,7 +220,7 @@ function SubjectsTab({ schoolId }: { schoolId: string }) {
   if (loading) return <p style={{ color: '#64748b' }}>جاري التحميل...</p>
   if (error) return <div style={errorStyle}>{error}</div>
 
-    if (subjects.length === 0) {
+  if (subjects.length === 0) {
     return (
       <div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
@@ -242,7 +254,7 @@ function SubjectsTab({ schoolId }: { schoolId: string }) {
     )
   }
 
-    return (
+  return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
         <div style={{ color: '#64748b', fontSize: 14 }}>
@@ -290,8 +302,8 @@ function SubjectsTab({ schoolId }: { schoolId: string }) {
           ))}
         </tbody>
       </table>
-      
-            {showAddForm && (
+
+      {showAddForm && (
         <AddSubjectForm
           schoolId={schoolId}
           onSaved={() => {
@@ -301,7 +313,7 @@ function SubjectsTab({ schoolId }: { schoolId: string }) {
           onCancel={() => setShowAddForm(false)}
         />
       )}
-      
+
       {editingSubject && (
         <EditSubjectForm
           subject={editingSubject}

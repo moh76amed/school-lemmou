@@ -111,6 +111,21 @@ function buildContext(
     for (let s = from; s <= to; s++) g[u.day][s] = true
   }
 
+    // حجب الأوقات التي لا يداوم فيها القسم (من class_schedules)
+  for (const cs of input.classSchedules || []) {
+    if (cs.day_of_week < 0 || cs.day_of_week >= DAYS_COUNT) continue
+    const g = ensure(classBlocked, cs.class_id, newGrid)
+    
+    // حجب الفترة من بداية اليوم (1) إلى ما قبل بداية الدوام
+    for (let s = 1; s < cs.start_slot; s++) {
+      g[cs.day_of_week][s] = true
+    }
+    
+    // حجب الفترة من بعد نهاية الدوام إلى نهاية اليوم
+    for (let s = cs.end_slot + 1; s <= SLOTS_PER_DAY; s++) {
+      g[cs.day_of_week][s] = true
+    }
+  }
   const rooms: Record<RoomType, Room[]> = { regular: [], lab: [], gym: [] }
   for (const r of input.rooms) {
     const type: RoomType = r.room_type === 'lab' || r.room_type === 'gym' ? r.room_type : 'regular'

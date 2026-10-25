@@ -10,6 +10,7 @@ import type {
   BreakSlot,
   Room,
   TeacherUnavailability,
+  ClassSchedule,
   Stage,
 } from './types'
 import { DAYS_COUNT, SLOT_DURATION_MIN } from './types'
@@ -157,6 +158,24 @@ export async function loadGenerationInput(
     }
   }
 
+    // 4.e تحميل أوقات الدوام (جدول جديد — اختياري)
+  let classSchedulesData: ClassSchedule[] = []
+  {
+    const { data: csData, error: csErr } = await supabase
+      .from('class_schedule')
+      .select('class_id, day_of_week, start_slot, end_slot')
+      .eq('school_id', schoolId)
+
+    if (csErr) {
+      if (isMissingTable(csErr)) {
+        loadWarnings.push('جدول class_schedule غير موجود: لن تُراعى أوقات الدوام.')
+      } else {
+        throw new Error(`فشل تحميل أوقات الدوام: ${csErr.message}`)
+      }
+    } else {
+      classSchedulesData = (csData || []) as ClassSchedule[]
+    }
+  }
   // 8. تحويل الحجم الساعي: ضمان أن weekly_minutes موجود
   const subjectHours: SubjectHour[] = (hoursData || [])
     .filter((h: any) => h.class_id && h.subject_id && h.weekly_minutes > 0)
@@ -179,6 +198,7 @@ export async function loadGenerationInput(
     breaks,
     rooms: roomsData,
     teacherUnavailability: unavailabilityData,
+    classSchedules: classSchedulesData,
     loadWarnings,
   }
 }

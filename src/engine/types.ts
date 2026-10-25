@@ -152,6 +152,7 @@ export type GenerationInput = {
   breaks: BreakSlot[]
   rooms: Room[]                                  // ← جديد
   teacherUnavailability: TeacherUnavailability[] // ← جديد
+  classSchedules: ClassSchedule[]
   loadWarnings?: string[]                        // ← جديد
   options?: GenerationOptions                    // ← جديد
 }
@@ -179,3 +180,10 @@ export type GenerationResult = {
 export const DAYS_COUNT = 5              // الأحد → الخميس
 export const SLOTS_PER_DAY = 38          // 08:00 → 17:30 (خانة 15 دقيقة)
 export const SLOT_DURATION_MIN = 15      // كل خانة = 15 دقيقة
+
+export type ClassSchedule = {
+  class_id: number
+  day_of_week: number
+  start_slot: number
+  end_slot: number
+}
