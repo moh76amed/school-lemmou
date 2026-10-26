@@ -235,7 +235,7 @@ export function GeneratePage() {
             <GenerationPreview result={result} />
           )}
           {result.entries.length > 0 && viewMode === 'teachers' && (
-            <TeacherSchedulePreview result={result} />
+            <TeacherSchedulePreview result={result} schoolId={selectedSchoolId} />
           )}
         </div>
       )}
@@ -342,7 +342,26 @@ function slotToTime(slot: number): string {
 // ============================================================
 // معاينة التوقيت حسب الأستاذ
 // ============================================================
-function TeacherSchedulePreview({ result }: { result: GenerationResult }) {
+function TeacherSchedulePreview({ result, schoolId }: { result: GenerationResult; schoolId: string }) {
+  const [dbNames, setDbNames] = useState<Record<string, string>>({})
+
+  useEffect(() => {
+    supabase
+      .from('teachers')
+      .select('id, first_name, last_name')
+      .eq('school_id', schoolId)
+      .then(({ data, error }) => {
+        if (error) {
+          console.error('teachers names error:', error)
+          return
+        }
+        const map: Record<string, string> = {}
+        for (const t of data || []) {
+          map[t.id] = `${t.last_name} ${t.first_name}`.trim()
+        }
+        setDbNames(map)
+      })
+  }, [schoolId])
   const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس']
 
   // تجميع الحصص حسب الأستاذ
@@ -366,7 +385,7 @@ function TeacherSchedulePreview({ result }: { result: GenerationResult }) {
           return a.start_slot - b.start_slot
         })
 
-        const teacherName = `أستاذ ${teacherId.slice(0, 6)}`
+        const teacherName = result.teacherNames?.[teacherId] || dbNames[teacherId] || `أستاذ #${teacherId.slice(0, 6)}`
 
         return (
           <div key={teacherId} style={classSectionStyle}>
