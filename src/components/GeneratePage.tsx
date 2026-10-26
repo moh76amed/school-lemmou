@@ -214,7 +214,28 @@ function GenerationPreview({ result }: { result: GenerationResult }) {
     byClass[e.class_id].push(e)
   }
 
-  const classIds = Object.keys(byClass).map(Number).sort((a, b) => a - b)
+      // دالة مساعدة لتحويل اسم القسم إلى أولوية رقمية (1 للأولى، 2 للثانية...)
+  const getClassNamePriority = (name: string) => {
+    if (name.includes('تحضيري')) return 0
+    if (name.includes('الأولى') || name.includes('أولى')) return 1
+    if (name.includes('الثانية') || name.includes('ثانية')) return 2
+    if (name.includes('الثالثة') || name.includes('ثالثة')) return 3
+    if (name.includes('الرابعة') || name.includes('رابعة')) return 4
+    if (name.includes('الخامسة') || name.includes('خامسة')) return 5
+    return 99
+  }
+
+  const classIds = Object.keys(byClass).map(Number).sort((a, b) => {
+    const nameA = result.classNames?.[a] || ''
+    const nameB = result.classNames?.[b] || ''
+    const prioA = getClassNamePriority(nameA)
+    const prioB = getClassNamePriority(nameB)
+    
+    // الترتيب حسب رقم السنة أولاً
+    if (prioA !== prioB) return prioA - prioB
+    // ثم حسب الاسم (لترتيب الفوج)
+    return nameA.localeCompare(nameB, 'ar', { numeric: true })
+  })
 
   return (
     <div style={{ marginTop: 20 }}>

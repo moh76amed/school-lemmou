@@ -153,6 +153,7 @@ export type GenerationInput = {
   rooms: Room[]                                  // ← جديد
   teacherUnavailability: TeacherUnavailability[] // ← جديد
   classSchedules: ClassSchedule[]
+  levels: Level[]
   loadWarnings?: string[]                        // ← جديد
   options?: GenerationOptions                    // ← جديد
 }
@@ -170,6 +171,7 @@ export type GenerationResult = {
   }
   classNames: { [id: number]: string }
   subjectNames: { [id: number]: string }
+  classOrders: { [id: number]: number }
   warnings: string[]           // ← جديد: مشاكل في البيانات قبل التوزيع
   autoAssigned: { class_id: number; subject_id: number; teacher_id: string }[] // ← جديد
 }

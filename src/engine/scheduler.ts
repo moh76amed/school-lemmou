@@ -230,6 +230,13 @@ export function generateTimetable(input: GenerationInput): GenerationResult {
   const final: AttemptResult = best ?? { entries: [], unplaced: [], unplacedCount: 0, penalty: 0 }
   const endTime = performance.now()
 
+    // بناء خريطة ترتيب الأقسام (حسب order_index للمستوى)
+  const classOrders: { [id: number]: number } = {}
+  for (const c of input.classes) {
+    const level = input.levels?.find(l => l.id === c.level_id)
+    classOrders[c.id] = level?.order_index ?? 999
+  }
+
   const classNames: { [id: number]: string } = {}
   for (const c of input.classes) classNames[c.id] = c.name
 
@@ -247,6 +254,7 @@ export function generateTimetable(input: GenerationInput): GenerationResult {
       attempts,
     },
     classNames,
+    classOrders,
     subjectNames,
     warnings,
     autoAssigned,

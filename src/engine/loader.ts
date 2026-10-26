@@ -11,6 +11,7 @@ import type {
   Room,
   TeacherUnavailability,
   ClassSchedule,
+  Level,
   Stage,
 } from './types'
 import { DAYS_COUNT, SLOT_DURATION_MIN } from './types'
@@ -176,6 +177,13 @@ export async function loadGenerationInput(
       classSchedulesData = (csData || []) as ClassSchedule[]
     }
   }
+    // 9. تحميل المستويات (لترتيب الأقسام)
+  const { data: levelsData, error: levelsErr } = await supabase
+    .from('levels')
+    .select('id, name, order_index')
+
+  if (levelsErr) throw new Error(`فشل تحميل المستويات: ${levelsErr.message}`)
+
   // 8. تحويل الحجم الساعي: ضمان أن weekly_minutes موجود
   const subjectHours: SubjectHour[] = (hoursData || [])
     .filter((h: any) => h.class_id && h.subject_id && h.weekly_minutes > 0)
@@ -199,6 +207,7 @@ export async function loadGenerationInput(
     rooms: roomsData,
     teacherUnavailability: unavailabilityData,
     classSchedules: classSchedulesData,
+        levels: (levelsData || []) as Level[],
     loadWarnings,
   }
 }

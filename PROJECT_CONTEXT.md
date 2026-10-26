@@ -742,3 +742,23 @@ dir *.md             # عرض ملفات markdown
 - [ ] طباعة التوقيت (PrintableTable).
 - [ ] بناء واجهة إدارة القاعات (`RoomsManager.tsx`).
 - [ ] بناء واجهة إدارة عطل الأساتذة (`TeacherUnavailability.tsx`).
+
+## 📅 جلسة 25/10/2026 (الجزء الثاني) — إصلاحات الترتيب والاقتراحات
+
+### ✅ ما أُنجز:
+- [x] إضافة نظام الاقتراحات التلقائي للرمز واللون في `AddTrackForm` و `EditTrackForm`.
+- [x] إصلاح ترتيب الأقسام (حسب المستوى) في `AddTeacherForm` و `EditTeacherForm`.
+- [x] تصحيح مسار استيراد `supabase` في `ClassScheduleManager`.
+- [x] إصلاح مشكلة RLS في جدول `class_schedule`.
+
+### 🎯 الخطوة التالية:
+- [ ] حفظ التوقيت في قاعدة البيانات.
+- [ ] تصميم واجهة طباعة التوقيت (PrintableTable).
+
+## 📅 جلسة 25/10/2026 (الجزء الثالث) — ترتيب الأقسام في المعاينة
+
+### ✅ ما أُنجز:
+- [x] إضافة `classOrders` إلى `GenerationResult` و `GenerationInput`.
+- [x] تحديث `loader.ts` لجلب المستويات (`levels`).
+- [x] تحديث `scheduler.ts` لبناء `classOrders` بناءً على `order_index` للمستوى.
+- [x] تحديث `GeneratePage.tsx` لترتيب الأقسام في المعاينة (التحضيري ← الأولى ← الثانية... ← الخامسة).
