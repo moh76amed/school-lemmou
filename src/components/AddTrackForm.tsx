@@ -14,6 +14,20 @@ type Props = {
   onCancel: () => void
 }
 
+// قاعدة اقتراحات الشعب (الرمز واللون)
+const TRACK_SUGGESTIONS: { [key: string]: { code: string; color: string } } = {
+  'رياضيات': { code: 'MATH', color: '#10b981' },
+  'علوم طبيعية': { code: 'SCI', color: '#059669' },
+  'فيزياء': { code: 'PHY', color: '#0ea5e9' },
+  'لغات': { code: 'LANG', color: '#f59e0b' },
+  'تسيير': { code: 'GEST', color: '#8b5cf6' },
+  'اقتصاد': { code: 'ECO', color: '#ec4899' },
+  'آداب': { code: 'LIT', color: '#ef4444' },
+  'فلسفة': { code: 'PHIL', color: '#6366f1' },
+  'هندسة': { code: 'TECH', color: '#14b8a6' },
+  'إعلام آلي': { code: 'INFO', color: '#3b82f6' },
+}
+
 export function AddTrackForm({ schoolId, onSaved, onCancel }: Props) {
   const [levels, setLevels] = useState<Level[]>([])
   const [selectedLevelId, setSelectedLevelId] = useState<number | null>(null)
@@ -38,6 +52,16 @@ export function AddTrackForm({ schoolId, onSaved, onCancel }: Props) {
         setLoadingLevels(false)
       })
   }, [])
+
+  // اقتراح الرمز واللون تلقائياً عند كتابة الاسم
+  function handleNameChange(value: string) {
+    setName(value)
+    const suggestion = TRACK_SUGGESTIONS[value]
+    if (suggestion) {
+      setCode(suggestion.code)
+      setColor(suggestion.color)
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -103,7 +127,7 @@ export function AddTrackForm({ schoolId, onSaved, onCancel }: Props) {
             <input
               type="text"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => handleNameChange(e.target.value)}
               style={inputStyle}
               autoFocus
               placeholder="مثال: ج م ع ت، علوم طبيعية، رياضيات"
@@ -154,7 +178,7 @@ export function AddTrackForm({ schoolId, onSaved, onCancel }: Props) {
 }
 
 // ============================================================
-// الأنماط
+// الأنماط (لم يتم حذف أي نمط من الكود القديم)
 // ============================================================
 const overlayStyle: React.CSSProperties = {
   position: 'fixed',

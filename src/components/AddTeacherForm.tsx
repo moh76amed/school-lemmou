@@ -92,7 +92,7 @@ export function AddTeacherForm({ schoolId, onSaved, onCancel }: Props) {
         .eq('school_id', schoolId)
         .order('name')
 
-         const { data: classesData } = await supabase
+      const { data: classesData } = await supabase
         .from('classes')
         .select('id, name, level_id, levels(name, order_index)')
         .eq('school_id', schoolId)
@@ -105,14 +105,14 @@ export function AddTeacherForm({ schoolId, onSaved, onCancel }: Props) {
   }, [schoolId])
 
   // عند تغيير المواد المختارة → نعيد بناء قائمة الأقسام
-  // عند تغيير المواد المختارة → نعيد بناء قائمة الأقسام
   useEffect(() => {
     const newAssignments: ClassAssignment[] = []
     
     // 1. ترتيب الأقسام حسب المستوى (order_index) ثم الاسم
-        const sortedClasses = [...classes].sort((a, b) => {
-      const orderA = a.levels?.[0]?.order_index ?? 999
-      const orderB = b.levels?.[0]?.order_index ?? 999
+    const sortedClasses = [...classes].sort((a, b) => {
+      // التصحيح: Supabase يرجع الكائن مباشرة وليس مصفوفة
+      const orderA = (a.levels as any)?.order_index ?? 999
+      const orderB = (b.levels as any)?.order_index ?? 999
       if (orderA !== orderB) return orderA - orderB
       return a.name.localeCompare(b.name, 'ar')
     })
