@@ -243,6 +243,10 @@ export function generateTimetable(input: GenerationInput): GenerationResult {
   const subjectNames: { [id: number]: string } = {}
   for (const s of input.subjects) subjectNames[s.id] = s.name
 
+    const teacherNames: { [id: string]: string } = {}
+  for (const t of input.teachers) {
+    teacherNames[t.id] = `${t.first_name} ${t.last_name}`.trim()
+  }
   return {
     entries: final.entries,
     unplaced: final.unplaced,
@@ -256,6 +260,7 @@ export function generateTimetable(input: GenerationInput): GenerationResult {
     classNames,
     classOrders,
     subjectNames,
+    teacherNames,
     warnings,
     autoAssigned,
   }

@@ -17,6 +17,7 @@ export function GeneratePage() {
   const [result, setResult] = useState<GenerationResult | null>(null)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [viewMode, setViewMode] = useState<'classes' | 'teachers'>('classes')
 
   // تحميل المؤسسات
   useEffect(() => {
@@ -191,9 +192,50 @@ export function GeneratePage() {
             </button>
           )}
 
-          {/* عرض الجدول */}
+                    {/* أزرار التبديل بين عرض الأقسام والأساتذة */}
           {result.entries.length > 0 && (
+            <div style={{ display: 'flex', gap: 10, marginBottom: 15, marginTop: 15 }}>
+              <button
+                onClick={() => setViewMode('classes')}
+                style={{
+                  flex: 1,
+                  padding: 10,
+                  borderRadius: 6,
+                  border: '1px solid #cbd5e1',
+                  background: viewMode === 'classes' ? '#3B82F6' : 'white',
+                  color: viewMode === 'classes' ? 'white' : '#1e293b',
+                  fontWeight: 'bold',
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                }}
+              >
+                📚 توقيت الأقسام
+              </button>
+              <button
+                onClick={() => setViewMode('teachers')}
+                style={{
+                  flex: 1,
+                  padding: 10,
+                  borderRadius: 6,
+                  border: '1px solid #cbd5e1',
+                  background: viewMode === 'teachers' ? '#16a34a' : 'white',
+                  color: viewMode === 'teachers' ? 'white' : '#1e293b',
+                  fontWeight: 'bold',
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                }}
+              >
+                👨‍🏫 توقيت الأساتذة
+              </button>
+            </div>
+          )}
+
+          {/* عرض الجدول حسب الاختيار */}
+          {result.entries.length > 0 && viewMode === 'classes' && (
             <GenerationPreview result={result} />
+          )}
+          {result.entries.length > 0 && viewMode === 'teachers' && (
+            <TeacherSchedulePreview result={result} />
           )}
         </div>
       )}
@@ -296,6 +338,78 @@ function slotToTime(slot: number): string {
   const h = Math.floor(totalMin / 60).toString().padStart(2, '0')
   const m = (totalMin % 60).toString().padStart(2, '0')
   return `${h}:${m}`
+}
+// ============================================================
+// معاينة التوقيت حسب الأستاذ
+// ============================================================
+function TeacherSchedulePreview({ result }: { result: GenerationResult }) {
+  const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس']
+
+  // تجميع الحصص حسب الأستاذ
+  const byTeacher: { [teacherId: string]: any[] } = {}
+  for (const e of result.entries) {
+    if (!byTeacher[e.teacher_id]) byTeacher[e.teacher_id] = []
+    byTeacher[e.teacher_id].push(e)
+  }
+
+  const teacherIds = Object.keys(byTeacher).sort()
+
+  return (
+    <div style={{ marginTop: 20 }}>
+      <h2 style={{ fontSize: 18, color: '#1e293b', marginBottom: 10 }}>
+        👨‍🏫 معاينة التوقيت حسب الأستاذ
+      </h2>
+
+      {teacherIds.map(teacherId => {
+        const entries = byTeacher[teacherId].sort((a, b) => {
+          if (a.day !== b.day) return a.day - b.day
+          return a.start_slot - b.start_slot
+        })
+
+        const teacherName = `أستاذ ${teacherId.slice(0, 6)}`
+
+        return (
+          <div key={teacherId} style={classSectionStyle}>
+            <h3 style={{ fontSize: 16, margin: '0 0 10px', color: '#166534' }}>
+              👨‍🏫 {teacherName} ({entries.length} حصة)
+            </h3>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8 }}>
+              {DAYS.map((dayName, dayIdx) => {
+                const dayEntries = entries.filter(e => e.day === dayIdx)
+                return (
+                  <div key={dayIdx} style={dayColumnStyle}>
+                    <div style={dayHeaderStyle}>{dayName}</div>
+                    {dayEntries.length === 0 ? (
+                      <div style={emptyDayStyle}>—</div>
+                    ) : (
+                      dayEntries.map((e, idx) => {
+                        const subjectName = result.subjectNames?.[e.subject_id] || `مادة #${e.subject_id}`
+                        const className = result.classNames?.[e.class_id] || `قسم #${e.class_id}`
+                        return (
+                          <div key={idx} style={entryBoxStyle}>
+                            <div style={{ fontSize: 10, color: '#64748b' }}>
+                              {slotToTime(e.start_slot)} - {slotToTime(e.start_slot + e.duration_slots)}
+                            </div>
+                            <div style={{ fontSize: 11, fontWeight: 'bold' }}>
+                              {subjectName}
+                            </div>
+                            <div style={{ fontSize: 10, color: '#9333ea' }}>
+                              {className}
+                            </div>
+                          </div>
+                        )
+                      })
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
 // ============================================================

@@ -171,6 +171,7 @@ export type GenerationResult = {
   }
   classNames: { [id: number]: string }
   subjectNames: { [id: number]: string }
+  teacherNames: { [id: string]: string }
   classOrders: { [id: number]: number }
   warnings: string[]           // ← جديد: مشاكل في البيانات قبل التوزيع
   autoAssigned: { class_id: number; subject_id: number; teacher_id: string }[] // ← جديد
