@@ -36,6 +36,7 @@ type TeacherRow = {
   min_hours_per_week: number | null
   max_hours_per_week: number | null
   max_hours_per_day: number | null
+  max_parallel_classes?: number | null
   teacher_subjects: { subjects: { id: number; name: string; color: string } | null }[] | null
 }
 
@@ -128,6 +129,7 @@ export function EditTeacherForm({ teacher, schoolId, onSaved, onCancel, onDelete
   const [minHoursWeek, setMinHoursWeek] = useState(teacher.min_hours_per_week ?? 0)
   const [maxHoursWeek, setMaxHoursWeek] = useState(teacher.max_hours_per_week ?? 30)
   const [maxHoursDay, setMaxHoursDay] = useState(teacher.max_hours_per_day ?? 6)
+    const [maxParallel, setMaxParallel] = useState(teacher.max_parallel_classes ?? 1)
 
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [classes, setClasses] = useState<ClassRow[]>([])
@@ -276,6 +278,7 @@ export function EditTeacherForm({ teacher, schoolId, onSaved, onCancel, onDelete
         min_hours_per_week: minHoursWeek,
         max_hours_per_week: maxHoursWeek,
         max_hours_per_day: maxHoursDay,
+        max_parallel_classes: maxParallel,
       })
       .eq('id', teacher.id)
 
@@ -388,6 +391,17 @@ export function EditTeacherForm({ teacher, schoolId, onSaved, onCancel, onDelete
               <label style={labelStyle}>
                 الحد الأقصى يوميًا
                 <input type="number" min={0} max={10} value={maxHoursDay} onChange={(e) => setMaxHoursDay(Number(e.target.value))} style={inputStyle} />
+              </label>
+                            <label style={labelStyle}>
+                عدد الأقسام في نفس الحصة
+                <input
+                  type="number"
+                  min={1}
+                  max={6}
+                  value={maxParallel}
+                  onChange={(e) => setMaxParallel(Math.max(1, Number(e.target.value) || 1))}
+                  style={inputStyle}
+                />
               </label>
             </div>
           </fieldset>

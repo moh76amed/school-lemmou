@@ -37,6 +37,7 @@ export type Subject = {
   color: string | null
   school_id: string | null
   required_room_type?: RequiredRoomType   // ← جديد (عمود في جدول subjects)
+  priority?: number | null
 }
 
 export type Teacher = {
@@ -46,6 +47,7 @@ export type Teacher = {
   contract_type: string | null
   max_hours_per_week: number | null
   max_hours_per_day: number | null
+    max_parallel_classes?: number | null
 }
 
 // ربط الأستاذ بالمادة (علاقة many-to-many)

@@ -49,9 +49,9 @@ export async function loadGenerationInput(
   if (subjectsErr) throw new Error(`فشل تحميل المواد: ${subjectsErr.message}`)
 
   // 3. تحميل الأساتذة
-  const { data: teachersData, error: teachersErr } = await supabase
+    const { data: teachersData, error: teachersErr } = await supabase
     .from('teachers')
-    .select('id, first_name, last_name, contract_type, max_hours_per_week, max_hours_per_day')
+    .select('id, first_name, last_name, contract_type, max_hours_per_week, max_hours_per_day, max_parallel_classes')
     .eq('school_id', schoolId)
     .eq('is_teacher', true)
 
